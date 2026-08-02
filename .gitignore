@@ -1,0 +1,51 @@
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+.positai
+*.Rproj.user
+
+.DS_Store
+Thumbs.db
+
+.httr-oauth
+.Renviron
+
+src/*.o
+src/*.so
+src/*.dll
+*.tar.gz
+
+docs/
+
+# Quarto / R Markdown intermediates
+.quarto
+*_files/
+*_cache/
+
+*.parquet
+*.duckdb
+*.DTA
+*.dta
+
+inst/testdata/*.parquet
+inst/testdata/*.duckdb
+
+*.swp
+*.swo
+*~
+
+
+# Never commit
+CLAUDE.md
+.Rbuildignore
+.claude/
+# Local agent scaffolding - never commit
+AGENTS.md
+GEMINI.md
+
+# Vignettes and dev scratch stay local
+vignettes/
+dev/
+*.Rcheck/
+PROMPT-*.md
