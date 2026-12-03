@@ -403,7 +403,7 @@ nfhs1_questionnaire_urls <- function() {
 #'   invisibly.
 #' @seealso [nfhs1_questionnaire_urls()], [nfhs1_questions()]
 #' @examples
-#' \donttest{
+#' \dontrun{
 #' nfhs1_download_questionnaires(tempdir(), forms = "household")
 #' }
 #' @export
@@ -469,7 +469,7 @@ nfhs1_download_questionnaires <- function(dest, forms = NULL, overwrite = FALSE)
 #' @seealso [nfhs1_download_questionnaires()], [nfhs1_factsheet()],
 #'   [nfhs1_factsheet_indicators()]
 #' @examples
-#' \donttest{
+#' \dontrun{
 #' nfhs1_download_factsheet(tempdir())
 #' }
 #' @export

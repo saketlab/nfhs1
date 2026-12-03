@@ -22,7 +22,7 @@ publication SR162) into \code{dest} without requiring a DHS login. Use
 \code{\link[=nfhs1_factsheet]{nfhs1_factsheet()}} to reproduce the indicators from NFHS-1 microdata.
 }
 \examples{
-\donttest{
+\dontrun{
 nfhs1_download_factsheet(tempdir())
 }
 }
