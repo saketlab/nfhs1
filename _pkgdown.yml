@@ -19,6 +19,10 @@ template:
     base_font: {google: "Albert Sans"}
     heading_font: {google: "Albert Sans"}
     code_font: {google: "JetBrains Mono"}
+  opengraph:
+    image:
+      src: logo.png
+      alt: "nfhs1 R package hex logo"
   includes:
     in_header: |
       <script>
@@ -30,20 +34,23 @@ template:
           document.documentElement.setAttribute('data-bs-theme', stored);
         })();
       </script>
-      <meta name="keywords" content="NFHS-1, India, National Family Health Survey, R package, DHS microdata, DuckDB, Parquet, health data, demographic analysis">
+      <meta name="keywords" content="NFHS-1, 1992-93, India, National Family Health Survey, R package, DHS microdata, DuckDB, Parquet, 8GB RAM, survey weights, fact sheet reproduction, health data, demographic analysis">
       <meta name="author" content="Saket Choudhary">
-      <meta name="robots" content="noindex, nofollow">
-      <meta name="googlebot" content="noindex, nofollow">
-      <link rel="canonical" href="https://nfhs1.saketlab.org">
+      <meta name="robots" content="index, follow">
+      <meta name="googlebot" content="index, follow">
+      <!-- Google tag (gtag.js) -->
+      <script async src="https://www.googletagmanager.com/gtag/js?id=G-FGMST217MF"></script>
+      <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){dataLayer.push(arguments);}
+        gtag('js', new Date());
+        gtag('config', 'G-FGMST217MF');
+      </script>
       <meta property="og:type" content="website">
-      <meta property="og:url" content="https://nfhs1.saketlab.org">
-      <meta property="og:title" content="nfhs1 - NFHS-1 Microdata for R">
-      <meta property="og:description" content="R package for querying NFHS-1 unit-level microdata via DuckDB and Parquet. Covers 699,686 women across 640 districts and 36 states of India.">
       <meta property="og:site_name" content="nfhs1">
       <meta property="og:locale" content="en_US">
       <meta name="twitter:card" content="summary_large_image">
-      <meta name="twitter:title" content="nfhs1 - NFHS-1 Microdata for R">
-      <meta name="twitter:description" content="Query NFHS-1 unit-level microdata via DuckDB and Parquet: 699,686 women, 640 districts, 36 states.">
+      <meta name="twitter:image" content="https://nfhs1.saketlab.org/logo.png">
       <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -51,34 +58,58 @@ template:
         "name": "nfhs1",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Windows, macOS, Linux",
-        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
-        "description": "R package for querying NFHS-1 (National Family Health Survey, Round 4, 2015-16) unit-level microdata stored as Parquet files, covering 699,686 women across 640 districts and 36 states of India.",
-        "author": {"@type": "Person", "name": "Saket Choudhary", "url": "https://saketlab.org"},
+        "license": "https://opensource.org/licenses/MIT",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "description": "R package for laptop-safe (<8GB RAM) queries on NFHS-1 (National Family Health Survey, Round 1, 1992-93) unit-level microdata in Parquet via DuckDB. Covers 88,562 households and 89,777 ever-married women aged 13-49 across 25 states, reproduces official fact sheets, and gives harmonized rows for cross-round pooling with bharatversh.",
+        "author": {
+          "@type": "Person",
+          "name": "Saket Choudhary",
+          "email": "mailto:saketc@iitb.ac.in",
+          "url": "https://saketlab.org",
+          "sameAs": "https://orcid.org/0000-0001-5202-7633"
+        },
         "url": "https://nfhs1.saketlab.org",
-        "downloadUrl": "https://github.com/saketkc/nfhs1",
+        "downloadUrl": "https://github.com/saketlab/nfhs1",
+        "codeRepository": "https://github.com/saketlab/nfhs1",
         "softwareVersion": "0.1.0",
         "programmingLanguage": "R"
       }
       </script>
 
 home:
-  title: "nfhs1 - NFHS-1 Microdata for R"
+  title: "nfhs1 - NFHS-1 (1992-93) Microdata for R"
   description: >
-    R package for querying NFHS-1 (National Family Health Survey, Round 4,
-    2015-16) unit-level microdata stored as Parquet files. Uses DuckDB as the
-    query engine and exposes labelled survey variables through helper functions
-    for variable discovery, decoding, and geographic mapping.
+    R package for laptop-safe (<8GB RAM) queries on NFHS-1 (1992-93) unit-level
+    microdata with DuckDB and Parquet, survey design setup, official fact sheet
+    reproduction, questionnaire access, and harmonized rows for cross-round
+    pooling with the bharatversh package.
+  links:
+  - text: Browse source code
+    href: https://github.com/saketlab/nfhs1
+  - text: Report a bug
+    href: https://github.com/saketlab/nfhs1/issues
 
 navbar:
   structure:
-    left:  [reference]
+    left: [reference, articles]
     right: [search, github, lightswitch]
-
   components:
     reference:
       text: Reference
       href: reference/index.html
-
+    articles:
+      text: Articles
+      menu:
+      - text: "Getting Started: NFHS-1 Sample Design and Survey Weights"
+        href: articles/getting-started.html
+      - text: "Prepare the NFHS-1 Data"
+        href: articles/data-preparation.html
+      - text: "Reproduce the NFHS-1 Fact Sheet"
+        href: articles/reproducing-factsheets.html
     github:
       icon: fab fa-github fa-lg
       href: https://github.com/saketlab/nfhs1
@@ -86,24 +117,36 @@ navbar:
 
 reference:
 - title: "Setup"
-  desc: "Connect to the NFHS-1 DuckDB + Parquet backend"
+  desc: "Download, build in bounded memory (<8GB RAM), inspect, and connect to the NFHS-1 DuckDB + Parquet backend"
   contents:
+  - setup_dhsrc
+  - nfhs1_setup
+  - nfhs1_download
+  - nfhs1_build
+  - nfhs1_state
+  - nfhs1_status
   - nfhs1_connect
   - nfhs1_disconnect
-  - nfhs1_build
+  - nfhs1_install_cli
 
-- title: "Data access"
-  desc: "Query tables and analytical domains"
+- title: "Data Access"
+  desc: "Query individual tables, pre-joined SQL views, and ready-made analysis domains"
   contents:
   - nfhs1_table
   - nfhs1_tables
   - nfhs1_domain
   - nfhs1_domains
+  - nfhs1_domain_info
   - nfhs1_views
   - nfhs1_cross
 
-- title: "Variable discovery"
-  desc: "Search and browse variables and value labels"
+- title: "Cross-Round Rows"
+  desc: "Harmonized rows that the bharatversh package pools across NFHS rounds"
+  contents:
+  - nfhs1_harmonize
+
+- title: "Variable Discovery"
+  desc: "Search and examine variables and value labels"
   contents:
   - nfhs1_find
   - nfhs1_search_vars
@@ -112,41 +155,73 @@ reference:
   - nfhs1_var_label
   - nfhs1_val_labels
   - nfhs1_decode
+  - nfhs1_missing
   - nfhs1_var_manifest
 
-- title: "Questionnaire wording"
-  desc: "Full verbatim survey questions behind the recode variables"
+- title: "Questionnaire Wording & PDFs"
+  desc: "Full verbatim survey questions and public questionnaire/fact sheet PDF downloads"
   contents:
   - nfhs1_questions
   - nfhs1_question_forms
+  - nfhs1_questionnaire_urls
+  - nfhs1_download_questionnaires
+  - nfhs1_download_factsheet
 
-- title: "Survey analysis"
-  desc: "Design-aware survey objects for weighted estimates"
+- title: "Survey Analysis & Indicators"
+  desc: "Reproduce official fact sheet indicators, fertility and mortality rates, and survey-weighted models"
   contents:
+  - nfhs1_factsheet
+  - nfhs1_factsheet_indicators
+  - nfhs1_explain
+  - nfhs1_fertility
+  - nfhs1_child_mortality
   - nfhs1_svydesign
+  - nfhs1_svyby
+  - nfhs1_weighted_mean
+  - nfhs1_concentration_index
+  - nfhs1_concentration_curve
 
-- title: "Geographic grouping"
-  desc: "Group by state or district, attach map geometry"
+- title: "Geography, Dates & Recoding"
+  desc: "Geographic grouping, DHS CMC date conversion, birth histories, and indicator recoding"
   contents:
   - nfhs1_by_state
   - nfhs1_by_district
   - nfhs1_attach_geometry
-
-- title: "Date utilities"
-  desc: "Convert DHS century-month codes to calendar dates"
-  contents:
+  - nfhs1_state_label
+  - nfhs1_region
   - nfhs1_cmc_year
   - nfhs1_cmc_month
   - nfhs1_cmc_date
-
-- title: "Birth sequence analysis"
-  contents:
+  - nfhs1_cdc_date
+  - nfhs1_month_share
   - nfhs1_birth_sequences
+  - nfhs1_birth_history
+  - nfhs1_sex_ratio
+  - nfhs1_anemic
+  - nfhs1_zscore
+  - nfhs1_zscore_below
+  - nfhs1_died_before
+
+- title: "MCP Server"
+  desc: "Aggregate-only summary statistics server for MCP clients (never returns individual records)"
+  contents:
+  - nfhs1_mcp_server
+  - nfhs1_mcp_list_domains
+  - nfhs1_mcp_list_variables
+  - nfhs1_mcp_list_states
+  - nfhs1_mcp_summary_stats
+  - nfhs1_mcp_proportion
+  - nfhs1_mcp_correlation
 
 - title: "Visualization"
-  desc: "Theme, colour palettes, and ggplot2 scales"
+  desc: "Unified ggplot2 themes, palettes, ranked bars, maps, and percentage scales"
   contents:
+  - nfhs1_plot_ranked_bar
+  - nfhs1_plot_map
+  - nfhs1_plot_month_radar
+  - nfhs1_plot_month_heatmap
   - theme_nfhs1
+  - theme_nfhs1_map
   - nfhs1_colours
   - nfhs1_palettes
   - scale_fill_nfhs1
@@ -154,12 +229,13 @@ reference:
   - scale_fill_nfhs1_c
   - scale_colour_nfhs1_c
   - scale_fill_nfhs1_diverging
+  - nfhs1_title_case
   - scale_x_percent
   - scale_y_percent
 
 authors:
   Saket Choudhary:
-    href: https://saketlab.org
+    href: https://github.com/saketkc
 
 footer:
   structure:

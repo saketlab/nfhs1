@@ -7,15 +7,27 @@
 scale_fill_nfhs1_diverging(midpoint = 0, ...)
 }
 \arguments{
-\item{midpoint}{Data value mapped to the mid colour. Default \code{0}.}
+\item{midpoint}{Data value for the middle color (\code{"#F7F7F7"}). Default
+\code{0}.}
 
-\item{...}{Passed to \code{\link[ggplot2:scale_fill_gradient2]{ggplot2::scale_fill_gradient2()}}.}
+\item{...}{Goes to \code{\link[ggplot2:scale_fill_gradient2]{ggplot2::scale_fill_gradient2()}}.}
 }
 \value{
 A ggplot2 scale.
 }
 \description{
-Diverging fill scale centered at a midpoint
+Calls \code{\link[ggplot2:scale_fill_gradient2]{ggplot2::scale_fill_gradient2()}} with the three anchor colors from
+\code{nfhs1_palettes$diverging} (blue-white-red). Use it for choropleth maps
+when the center of the color ramp must be at a specific data value, for
+example the national mean. The \code{midpoint} argument sets this value.
+\code{\link[=scale_fill_nfhs1_c]{scale_fill_nfhs1_c()}} does not have this argument.
+}
+\examples{
+library(ggplot2)
+df <- data.frame(state = LETTERS[1:6], prevalence = c(31, 42, 38, 55, 27, 46))
+ggplot(df, aes(state, prevalence, fill = prevalence)) +
+  geom_col() +
+  scale_fill_nfhs1_diverging(midpoint = mean(df$prevalence), name = "\% prevalence")
 }
 \seealso{
 \code{\link[=scale_fill_nfhs1_c]{scale_fill_nfhs1_c()}}, \link{nfhs1_palettes}

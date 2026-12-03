@@ -2,7 +2,7 @@
 % Please edit documentation in R/utils.R
 \name{nfhs1_by_district}
 \alias{nfhs1_by_district}
-\title{Group a tbl by district (within state)}
+\title{Group a tbl by district (in state)}
 \usage{
 nfhs1_by_district(tbl)
 }
@@ -10,49 +10,27 @@ nfhs1_by_district(tbl)
 \item{tbl}{A lazy \code{tbl_dbi} or collected data frame.}
 }
 \value{
-The same tbl with the available geography columns added to the
-grouping.
+The same tbl, also grouped by \code{v024} and \code{sdist}.
 }
 \description{
-Adds whichever of \code{v024}, \code{hv024} and \code{shdist} the tbl actually has to the
-grouping.
+Adds \code{v024} and \code{sdist} to the group variables. The \code{sdist} codes are
+unique across India (the same as \code{REGCODE} in the bharatviz GeoJSON).
+\code{v024} keeps the state code in the summaries.
 }
 \details{
-\subsection{\code{shdist} is a within-state code}{
+After \code{collect()}, decode the two columns:
 
-Unlike NFHS-5's \code{sdist}, NFHS-1's \code{shdist} restarts at 1 in every state:
-there are only 56 distinct \code{shdist} values but 393 distinct
-\verb{(hv024, shdist)} pairs. \strong{\code{shdist} is therefore never a district key on its
-own} - grouping by it alone silently merges, say, district 1 of Bihar with
-district 1 of Kerala. This function always carries the state code alongside
-it (\code{hv024} on the household tables, \code{v024} on the woman's tables).
-
-\code{shdist} exists only on \code{household} / \code{household_member} (and the
-\code{hh_individual} / \code{hh_member} views). NFHS-1's woman's recode carries no
-district at all, so on those tables this degrades to state grouping.
-
-After \code{collect()}, decode the state code:
-
-\if{html}{\out{<div class="sourceCode r">}}\preformatted{|> nfhs1_decode(con, hv024, table = "household")
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{|> nfhs1_decode(con, v024,  table = "individual")
+|> nfhs1_decode(con, sdist, table = "individual")
 }\if{html}{\out{</div>}}
 }
-}
 \examples{
-\dontrun{
-con <- nfhs1_connect("~/data/nfhs1")
-
-# True district grouping: household tables carry hv024 + shdist
-nfhs1_table(con, "hh_member") |>
-  nfhs1_by_district() |>
-  dplyr::summarise(n = dplyr::n(), .groups = "drop") |>
-  dplyr::collect() |>
-  nfhs1_decode(con, hv024, table = "household")
-
-# Woman's recode has no district; this degrades to state grouping
+\dontshow{if (!is.null(getOption("nfhs1.data_dir"))) withAutoprint(\{ # examplesIf}
+con <- nfhs1_connect()
 nfhs1_domain(con, "education", decode = FALSE) |>
   nfhs1_by_district() |>
-  dplyr::summarise(mean_schooling = mean(v133, na.rm = TRUE)) |>
-  dplyr::collect() |>
-  nfhs1_decode(con, v024, table = "individual")
-}
+  dplyr::summarise(mean_schooling = mean(v133, na.rm = TRUE), n = dplyr::n()) |>
+  dplyr::collect()
+nfhs1_disconnect(con)
+\dontshow{\}) # examplesIf}
 }

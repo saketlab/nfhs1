@@ -1,4 +1,25 @@
+# column names are cached per connection; views can be thousands wide
+# a SQL query skips dbExistsTable(), which in duckdb >= 2.0 rejects I(name) and probes wide views
+.nfhs1_tbl <- function(con, name) {
+  dplyr::tbl(
+    con,
+    dbplyr::sql(paste0("SELECT * FROM ", DBI::dbQuoteIdentifier(con, name))),
+    vars = .nfhs1_fields(con, name)
+  )
+}
+
+.nfhs1_fields <- function(con, name) {
+  cache <- attr(con, "nfhs1_fields")
+  if (is.null(cache)) {
+    return(DBI::dbListFields(con, name))
+  }
+  if (is.null(cache[[name]])) cache[[name]] <- DBI::dbListFields(con, name)
+  cache[[name]]
+}
+
+
 .nfhs1_partition_tbls <- function(con) {
+  .nfhs1_check_con(con)
   cached <- attr(con, "nfhs1_partition")
   if (!is.null(cached)) {
     return(cached)
@@ -15,7 +36,7 @@
 #' Get a lazy tbl for a table or pre-joined view
 #'
 #' Accepts raw data tables (`"individual"`, `"children"`, ...) and pre-joined
-#' views (`"mother_child"`, `"hh_member"`, ...). See [nfhs1_tables()] and
+#' views (`"mother_child"`, `"hh_member"`, ...). Refer to [nfhs1_tables()] and
 #' [nfhs1_views()].
 #'
 #' @param con Connection from [nfhs1_connect()].
@@ -24,20 +45,18 @@
 #' @return Lazy `tbl_dbi`.
 #' @export
 #'
-#' @examples
-#' \dontrun{
-#' con <- nfhs1_connect("~/data/nfhs1")
-#'
-#' # Raw table
+#' @examplesIf !is.null(getOption("nfhs1.data_dir"))
+#' con <- nfhs1_connect()
 #' ind <- nfhs1_table(con, "individual")
 #'
 #' # Pre-joined view
-#' mc <- nfhs1_table(con, "mother_child")
-#' mc |>
-#'   dplyr::select(caseid, v024, v106, hw5) |>
+#' nfhs1_table(con, "mother_child") |>
+#'   dplyr::select(caseid, v024, v457, hw70) |>
+#'   head(5) |>
 #'   dplyr::collect()
-#' }
+#' nfhs1_disconnect(con)
 nfhs1_table <- function(con, table) {
+  table <- .check_table_arg(table, allow_null = FALSE)
   tbls <- .nfhs1_partition_tbls(con)
   if (!table %in% c(tbls$raw, tbls$views)) {
     cli::cli_abort(c(
@@ -46,35 +65,38 @@ nfhs1_table <- function(con, table) {
       "i" = "Pre-joined views: {.val {tbls$views}}"
     ))
   }
-  dplyr::tbl(con, table)
+  .nfhs1_tbl(con, table)
 }
 
 
 #' List raw data tables
 #'
-#' One table per Parquet file. For pre-joined views see [nfhs1_views()].
+#' One table for each Parquet file. For pre-joined views, refer to [nfhs1_views()].
 #'
 #' @param con Connection from [nfhs1_connect()].
 #' @return Character vector of table names.
 #' @export
+#'
+#' @examplesIf !is.null(getOption("nfhs1.data_dir"))
+#' con <- nfhs1_connect()
+#' nfhs1_tables(con)
+#' nfhs1_disconnect(con)
 nfhs1_tables <- function(con) .nfhs1_partition_tbls(con)$raw
 
 
 #' List pre-joined views
 #'
-#' SQL views registered at connect time. Each joins two NFHS-1 tables on
-#' `caseid`; no data is copied. Returns `character(0)` if a source table was
-#' missing at connect.
+#' SQL views that [nfhs1_connect()] registers. Each view joins two NFHS-1
+#' tables on their ID columns. The views do not copy data. If a source table
+#' of a view was missing at connection time, the result does not include that
+#' view.
 #'
 #' @param con Connection from [nfhs1_connect()].
 #' @return Character vector of view names.
 #' @export
 #'
-#' @examples
-#' \dontrun{
-#' con <- nfhs1_connect("~/data/nfhs1")
+#' @examplesIf !is.null(getOption("nfhs1.data_dir"))
+#' con <- nfhs1_connect()
 #' nfhs1_views(con)
-#' # [1] "mother_child"  "mother_birth"  "hh_individual"
-#' #     "hh_member"
-#' }
+#' nfhs1_disconnect(con)
 nfhs1_views <- function(con) .nfhs1_partition_tbls(con)$views

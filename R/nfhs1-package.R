@@ -1,36 +1,28 @@
-#' nfhs1: Query NFHS-1 microdata via DuckDB and Parquet
+#' nfhs1: Query NFHS-1 microdata with DuckDB and Parquet
 #'
 #' @description
-#' Provides a lightweight interface to NFHS-1 unit-level microdata.
+#' Gives a light, memory-safe interface to NFHS-1 (1992-93) unit-level
+#' microdata. [nfhs1_harmonize()] gives rows that the `bharatversh` package
+#' pools with the other NFHS rounds.
 #'
-#' **Typical workflow:**
+#' **Usual workflow:**
 #'
 #' ```r
-#' # 1. One-time: convert DTA files to Parquet + labels.duckdb
-#' nfhs1_build(
-#'   dta_root   = "/path/to/NFHS1",   # contains Births/, Individual/, etc.
-#'   output_dir = "~/data/nfhs1"
-#' )
+#' # 1. One time only: download and build the Parquet files and labels.duckdb
+#' nfhs1_setup(dta_dir = "~/data/nfhs1_dta", output_dir = "~/data/nfhs1")
 #'
-#' # 2. Every session: connect
+#' # Or build from Stata DTA files you already downloaded:
+#' nfhs1_build(dta_root = "~/data/NFHS1", output_dir = "~/data/nfhs1")
+#'
+#' # 2. In each session: connect
 #' con <- nfhs1_connect("~/data/nfhs1")
 #'
-#' # 3. Query lazily with dplyr
-#' library(dplyr)
-#' nfhs1_table(con, "individual") |>
-#'   filter(v025 == 1) |>           # urban
-#'   select(caseid, v024, v106) |>
-#'   collect()
+#' # 3. Search variables, inspect domains, and run survey-weighted estimates
+#' nfhs1_find(con, "stunting")
+#' nfhs1_domain_info()
+#' nfhs1_questions("drinking water")
 #'
-#' # 4. Look up variable meanings
-#' nfhs1_search_vars(con, "education")
-#' nfhs1_var_label(con, "v106")
-#' nfhs1_val_labels(con, "v106", as_vector = TRUE)
-#'
-#' # 5. Decode coded columns after collect()
-#' df |> nfhs1_decode(con, v106, table = "individual")
-#'
-#' # 6. Disconnect
+#' # 4. Disconnect
 #' nfhs1_disconnect(con)
 #' ```
 #'
@@ -40,8 +32,8 @@
 #' @keywords internal
 "_PACKAGE"
 
+# Column names for NSE contexts (dplyr::select, dplyr::rename, and more)
 utils::globalVariables(c(
-  "state_join", "table_name", "variable", "variable_label", "topic", "populated",
-  "caseid", "v024", "shdist", "v025", "bord", "sex", "b4",
-  "parity", "sequence", "n", "similarity", "value", "label"
+  "table_name", "variable", "variable_label", "topic",
+  "populated", "v024_label", "pct", "n", "value"
 ))

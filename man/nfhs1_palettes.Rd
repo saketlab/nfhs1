@@ -2,7 +2,7 @@
 % Please edit documentation in R/theme.R
 \name{nfhs1_palettes}
 \alias{nfhs1_palettes}
-\title{Curated palettes for NFHS-1 visualisations}
+\title{Curated palettes for NFHS-1 visualizations}
 \format{
 A named list of character vectors.
 }
@@ -10,10 +10,34 @@ A named list of character vectors.
 nfhs1_palettes
 }
 \value{
-A named list of character vectors of hex colour codes.
+A named list of character vectors of hex color codes.
 }
 \description{
-A named list of character vectors, each a ready-to-use colour ramp.
+A named list of character vectors. Each vector is a color ramp.
+}
+\details{
+\strong{Sequential}\tabular{lll}{
+   Name \tab Stops \tab Use \cr
+   \code{qualitative} \tab 8 (Okabe-Ito) \tab Unordered categories (state, district, religion) \cr
+   \code{sequential_blue} \tab 5 \tab Continuous variables on a white background \cr
+   \code{sequential_warm} \tab 5 \tab Prevalence / risk maps \cr
+   \code{sequential_green} \tab 5 \tab Positive outcomes (coverage, access) \cr
+}
+
+
+\strong{Diverging} (all 7-stop ColorBrewer ramps, light midpoint)\tabular{lll}{
+   Name \tab Colors \tab Best for \cr
+   \code{diverging} \tab Blue-white-red (RdBu) \tab Generic change-from-baseline \cr
+   \code{diverging_spectral} \tab Red-yellow-green-blue (Spectral) \tab Multi-class divergence \cr
+   \code{diverging_rdylbu} \tab Red-yellow-blue \tab Temperature / index maps \cr
+   \code{diverging_piyg} \tab Pink-white-green \tab Binary contrast \cr
+   \code{diverging_prgn} \tab Purple-white-green \tab Binary contrast (alt) \cr
+   \code{diverging_brbg} \tab Brown-white-teal \tab Land-use / environment \cr
+}
+
+
+Give a name to \code{\link[=scale_fill_nfhs1_c]{scale_fill_nfhs1_c()}} or \code{\link[=scale_colour_nfhs1_c]{scale_colour_nfhs1_c()}}.
+These functions also accept a character vector of hex colors.
 }
 \examples{
 nfhs1_palettes$qualitative

@@ -10,23 +10,24 @@ nfhs1_by_state(tbl)
 \item{tbl}{A lazy \code{tbl_dbi} or collected data frame.}
 }
 \value{
-The same tbl with \code{v024} added to the grouping.
+The same tbl, also grouped by \code{v024}.
 }
 \description{
-Adds \code{v024} to the grouping of a lazy or in-memory tbl. Call
-\code{nfhs1_decode(con, v024, table = "individual")} after \code{collect()} to add
-state name labels.
+Adds \code{v024} to the group variables of a lazy or in-memory tbl. To add state
+names, call \code{nfhs1_decode(con, v024, table = "individual")} after
+\code{collect()}.
 }
 \examples{
-\dontrun{
-con <- nfhs1_connect("~/data/nfhs1")
+\dontshow{if (!is.null(getOption("nfhs1.data_dir"))) withAutoprint(\{ # examplesIf}
+con <- nfhs1_connect()
 nfhs1_domain(con, "nutrition", decode = FALSE) |>
   nfhs1_by_state() |>
   dplyr::summarise(
-    pct_stunted = mean(as.integer(hw5 < -200L), na.rm = TRUE),
+    pct_stunted = mean(as.integer(hw70 < -200L), na.rm = TRUE),
     n = dplyr::n()
   ) |>
   dplyr::collect() |>
   nfhs1_decode(con, v024, table = "individual")
-}
+nfhs1_disconnect(con)
+\dontshow{\}) # examplesIf}
 }

@@ -10,10 +10,20 @@
 }
 
 
+# Fuzzy search with the DuckDB function jaro_winkler_similarity().
 .find_fuzzy <- function(con, keyword, table = NULL, threshold = 0.75,
                         include_empty = FALSE) {
+  if (!.is_scalar_number(threshold) || !is.finite(threshold) || threshold < 0 || threshold > 1) {
+    cli::cli_abort("{.arg fuzzy_threshold} must be a single finite number between 0 and 1.")
+  }
+  table <- .check_table_arg(table)
+
   table_filter <- if (!is.null(table)) "WHERE table_name = ?" else ""
-  params <- if (!is.null(table)) list(keyword, keyword, table) else list(keyword, keyword)
+  params <- if (!is.null(table)) {
+    list(keyword, keyword, table, threshold)
+  } else {
+    list(keyword, keyword, threshold)
+  }
 
   q <- sprintf(
     "SELECT * FROM (
@@ -22,141 +32,166 @@
                 jaro_winkler_similarity(lower(variable_label), lower(?)),
                 jaro_winkler_similarity(lower(variable),       lower(?))
               ) AS similarity
-       FROM labels.meta_variable_labels
+       FROM meta_variable_labels
        %s%s
-     ) WHERE similarity >= %.2f
+     ) WHERE similarity >= ?
      ORDER BY similarity DESC, \"table\", variable",
     table_filter,
-    if (include_empty) "" else paste0(if (nzchar(table_filter)) " AND " else "WHERE ", NA_SLOT_SQL),
-    threshold
+    if (include_empty) "" else paste0(if (nzchar(table_filter)) " AND " else "WHERE ", NA_SLOT_SQL)
   )
 
-  res <- tryCatch(
-    tibble::as_tibble(DBI::dbGetQuery(con, q, params = params)),
-    error = function(e) {
-      cli::cli_warn("labels.duckdb not available - run nfhs1_build() first.")
-      tibble::tibble(
-        table = character(), variable = character(),
-        variable_label = character(), similarity = numeric()
-      )
-    }
-  )
-
+  res <- tibble::as_tibble(.labels_query(con, q, params))
   res <- .add_join_hint_col(res)
   res[, c("variable", "table", "variable_label", "similarity", "join_hint")]
 }
 
 
-.resolve_view <- function(con, variables) {
+#' @return A list with `view` (the selected table or view name, or `NULL`),
+#'   `unresolved` (requested variables that are not in a table), `ambiguous`
+#'   (the tables or views that contain all the requested variables, if there
+#'   is more than one and `preferred_table` did not select one), and
+#'   `invalid_table` (`preferred_table`, if it does not contain all the
+#'   requested variables).
+#' @noRd
+.resolve_result <- function(status, view = NULL, unresolved = character(0),
+                            ambiguous = character(0), invalid_table = NULL) {
+  list(
+    status = status,
+    view = view,
+    unresolved = unresolved,
+    ambiguous = ambiguous,
+    invalid_table = invalid_table
+  )
+}
+
+
+.resolve_view <- function(con, variables, preferred_table = NULL) {
+  .nfhs1_check_con(con, require_labels = TRUE)
   if (length(variables) == 0) {
-    return(NULL)
+    return(.resolve_result(status = "empty"))
   }
 
   vars_lower <- unique(tolower(variables))
-  n_vars <- length(vars_lower)
-  placeholders <- paste(rep("?", n_vars), collapse = ", ")
+  rows <- .labels_rows(con, "meta_variable_labels", vars_lower, select = "variable, table_name")
 
-  q <- sprintf(
-    "SELECT variable, table_name
-     FROM labels.meta_variable_labels
-     WHERE variable IN (%s)", placeholders
-  )
-  rows <- tryCatch(
-    DBI::dbGetQuery(con, q, params = as.list(vars_lower)),
-    error = function(e) NULL
-  )
-  if (is.null(rows) || nrow(rows) == 0) {
-    return(NULL)
+  unresolved <- setdiff(vars_lower, unique(rows$variable))
+  if (length(unresolved) > 0) {
+    return(.resolve_result(status = "unresolved", unresolved = unresolved))
   }
 
+  registered_views <- nfhs1_views(con)
   var_tables <- split(rows$table_name, rows$variable)
+  covers_via_table <- function(name) all(vapply(var_tables, function(tbls) name %in% tbls, logical(1)))
+  # use the view's columns; EXCLUDE can drop declared ones
+  covers_via_view <- function(name) {
+    if (!name %in% registered_views) {
+      return(FALSE)
+    }
+    all(vars_lower %in% tolower(.nfhs1_fields(con, name)))
+  }
+
+  if (!is.null(preferred_table)) {
+    preferred_table <- .check_table_arg(preferred_table)
+    if (covers_via_table(preferred_table) || covers_via_view(preferred_table)) {
+      return(.resolve_result(status = "resolved", view = preferred_table))
+    }
+    return(.resolve_result(status = "invalid_table", invalid_table = preferred_table))
+  }
 
   common <- Reduce(intersect, var_tables)
-  if (length(common) >= 1) {
-    return(common[1])
+  if (length(common) == 1) {
+    return(.resolve_result(status = "resolved", view = common[1]))
+  }
+  if (length(common) > 1) {
+    return(.resolve_result(status = "ambiguous", ambiguous = common))
   }
 
-  for (view_name in NFHS1_VIEW_NAMES) {
-    spec <- NFHS1_JOINS[[view_name]]
-    covers <- c(spec$left, spec$right)
-    if (all(vapply(var_tables, function(tbls) any(tbls %in% covers), logical(1)))) {
-      return(view_name)
-    }
+  matches <- Filter(covers_via_view, NFHS1_VIEW_NAMES)
+
+  if (length(matches) == 1) {
+    return(.resolve_result(status = "resolved", view = matches[1]))
   }
-  NULL
+  if (length(matches) > 1) {
+    return(.resolve_result(status = "ambiguous", ambiguous = matches))
+  }
+
+  .resolve_result(status = "no_covering_view")
 }
 
 
 #' Search for variables by keyword
 #'
-#' Searches variable labels and names. Returns the variable's table, label, and
-#' which pre-joined view covers it (`join_hint`). Prints a domain tip if the
-#' keyword matches a known topic.
+#' Finds the keyword in variable labels and names. Returns the table and the
+#' label of each variable, and the pre-joined view that contains it
+#' (`join_hint`). If the keyword agrees with a known domain, it also shows a tip.
 #'
-#' Set `fuzzy = TRUE` to match near-spellings via Jaro-Winkler similarity
-#' (computed in DuckDB). Useful for typos or partial words: `"anemea"` still
-#' finds `"anaemia level"`.
+#' Set `fuzzy = TRUE` to find spellings that are almost the same, with the
+#' Jaro-Winkler similarity in DuckDB. Use it for typos or partial words:
+#' `"anemea"` also finds `"anemia level"`.
 #'
 #' @param con Connection from [nfhs1_connect()].
-#' @param keyword Case-insensitive string to search.
-#' @param table Table name to restrict the search.
-#' @param fuzzy If `TRUE`, uses Jaro-Winkler similarity instead of substring
-#'   matching. Results are sorted by similarity score (descending) and include
-#'   a `similarity` column.
+#' @param keyword String to find (not case-sensitive).
+#' @param table Table name to limit the search.
+#' @param fuzzy If `TRUE`, uses the Jaro-Winkler similarity, not a substring
+#'   match. The results have a `similarity` column, sorted from high to low.
 #' @param fuzzy_threshold Minimum Jaro-Winkler score to return (0-1). Default
-#'   `0.75`. Raise to tighten, lower to widen.
-#' @param include_empty Include DHS recode slots India did not field
-#'   (labels beginning `na - `, which are 100% missing). Default `FALSE`.
+#'   `0.75`. A higher value gives fewer results. A lower value gives more.
+#' @param include_empty Include the DHS recode slots that India did not field
+#'   (labels that start with `na - `, which are 100% missing). Default `FALSE`.
 #'
 #' @return Tibble with columns `variable`, `table`, `variable_label`,
-#'   `join_hint` (plus `similarity` when `fuzzy = TRUE`).
+#'   `join_hint` (and `similarity` if `fuzzy = TRUE`).
 #' @export
 #'
-#' @examples
-#' \dontrun{
-#' con <- nfhs1_connect("~/data/nfhs1")
-#' nfhs1_find(con, "education")
-#' nfhs1_find(con, "educaton", fuzzy = TRUE) # typo still works
-#' nfhs1_find(con, "contraceptn", fuzzy = TRUE)
-#' }
+#' @examplesIf !is.null(getOption("nfhs1.data_dir"))
+#' con <- nfhs1_connect()
+#' nfhs1_find(con, "anemia")
+#' nfhs1_find(con, "anemea", fuzzy = TRUE) # also works with a typo
+#' nfhs1_disconnect(con)
 nfhs1_find <- function(con, keyword, table = NULL,
                        fuzzy = FALSE, fuzzy_threshold = 0.75,
                        include_empty = FALSE) {
+  .check_scalar_string(keyword, "keyword")
+  if (length(fuzzy) != 1L || is.na(fuzzy) || !is.logical(fuzzy)) {
+    cli::cli_abort("{.arg fuzzy} must be TRUE or FALSE.")
+  }
+
+  .nfhs1_check_con(con)
+  if (!.labels_available(con)) {
+    cli::cli_warn(.LABELS_MISSING)
+    empty <- tibble::tibble(
+      variable = character(), table = character(),
+      variable_label = character(), join_hint = character()
+    )
+    if (fuzzy) empty$similarity <- numeric()
+    return(empty)
+  }
+
   if (fuzzy) {
     return(.find_fuzzy(con, keyword, table, fuzzy_threshold, include_empty))
   }
 
-  res <- tryCatch(
-    nfhs1_search_vars(con, keyword, table = table, include_empty = include_empty),
-    error = function(e) {
-      cli::cli_warn("labels.duckdb not available - run nfhs1_build() first.")
-      tibble::tibble(table_name = character(), variable = character(), variable_label = character())
-    }
-  )
+  res <- nfhs1_search_vars(con, keyword, table = table, include_empty = TRUE)
   res <- dplyr::rename(res, table = table_name)
+  if (!include_empty) {
+    hidden <- .na_slot(res$variable_label)
+    .warn_hidden(sum(hidden), "nfhs1_find")
+    res <- res[!hidden, , drop = FALSE]
+  }
 
   res <- .add_join_hint_col(res)
   res <- res[, c("variable", "table", "variable_label", "join_hint")]
 
-  if (!include_empty) {
-    all_hits <- nfhs1_search_vars(con, keyword, table = table, include_empty = TRUE)
-    .warn_hidden(nrow(all_hits) - nrow(res), "nfhs1_find")
-  }
-
-  matched_domains <- names(NFHS1_DOMAINS)[vapply(names(NFHS1_DOMAINS), function(d) {
-    grepl(keyword, d, ignore.case = TRUE)
-  }, logical(1))]
+  # fixed = TRUE ignores ignore.case
+  hit <- function(txt) grepl(tolower(keyword), tolower(txt), fixed = TRUE)
+  matched_domains <- names(NFHS1_DOMAINS)[hit(names(NFHS1_DOMAINS))]
   if (length(matched_domains) == 0) {
-    for (d in names(NFHS1_DOMAINS)) {
-      if (grepl(keyword, paste(NFHS1_DOMAINS[[d]]$vars, collapse = " "), ignore.case = TRUE)) {
-        matched_domains <- d
-        break
-      }
-    }
+    vars <- vapply(NFHS1_DOMAINS, function(d) paste(d$vars, collapse = " "), character(1))
+    matched_domains <- names(NFHS1_DOMAINS)[hit(vars)]
   }
   if (length(matched_domains) > 0) {
     cli::cli_alert_info(
-      "Tip: try {.code nfhs1_domain(con, {.val {matched_domains[1]}})} for a ready-to-analyse tbl."
+      "Tip: use {.code nfhs1_domain(con, {.val {matched_domains[1]}})} to get a tbl that is ready for analysis."
     )
   }
 
@@ -166,49 +201,76 @@ nfhs1_find <- function(con, keyword, table = NULL,
 
 #' Cross-table lazy tbl from variable names
 #'
-#' Looks up which tables the requested variables live in, picks the correct
-#' pre-joined view, and returns a lazy `tbl` selecting those columns. No join
-#' code required.
+#' Finds the tables that contain the requested variables, selects the correct
+#' pre-joined view, and returns a lazy `tbl` with those columns. No join code
+#' is necessary.
 #'
 #' @param con Connection from [nfhs1_connect()].
-#' @param variables Character vector of variable names (case-insensitive).
-#' @param extra_vars Variables always included in the SELECT regardless of
-#'   lookup (default: `caseid`, `v024`, `v025`).
+#' @param variables Character vector of variable names (not case-sensitive).
+#'   The function stops if it cannot find a table for a variable.
+#' @param extra_vars More variables to include in the SELECT, if they are
+#'   available (default: `caseid`, `v024`, `v025`). If the view does not have
+#'   one of them, the function skips it and gives a warning.
+#' @param table Table or pre-joined view to use, if more than one table or
+#'   view contains the requested variables.
 #'
-#' @return Lazy `tbl_dbi` selecting the requested columns.
+#' @return Lazy `tbl_dbi` with the requested columns.
 #' @export
 #'
-#' @examples
-#' \dontrun{
-#' con <- nfhs1_connect("~/data/nfhs1")
-#'
-#' # Child stunting + mother's education, auto-joined via mother_child
-#' nfhs1_cross(con, c("hw5", "v106")) |>
-#'   dplyr::filter(!is.na(hw5), !is.na(v106)) |>
+#' @examplesIf !is.null(getOption("nfhs1.data_dir"))
+#' con <- nfhs1_connect()
+#' # Child stunting and mother anemia, joined through mother_child
+#' nfhs1_cross(con, c("hw70", "v457"), table = "mother_child") |>
+#'   dplyr::filter(!is.na(hw70), !is.na(v457)) |>
+#'   head(5) |>
 #'   dplyr::collect()
 #'
-#' # Add state + residence to the same query
-#' nfhs1_cross(con, c("hw5", "v106", "v024", "v025")) |>
-#'   dplyr::collect()
-#' }
-nfhs1_cross <- function(con, variables, extra_vars = c("caseid", "v024", "v025")) {
-  all_vars <- unique(c(extra_vars, tolower(variables)))
-  view_name <- .resolve_view(con, variables)
+#' # v024 is in more than one table. Select one table
+#' nfhs1_cross(con, "v024", table = "individual")
+#' nfhs1_disconnect(con)
+nfhs1_cross <- function(con, variables, extra_vars = c("caseid", "v024", "v025"),
+                        table = NULL) {
+  resolved <- .resolve_view(con, variables, preferred_table = table)
 
-  if (is.null(view_name)) {
+  switch(resolved$status,
+    empty = cli::cli_abort("Supply at least one variable name in {.arg variables}."),
+    unresolved = cli::cli_abort(c(
+      "x" = "Variable{?s} not found in labels.duckdb: {.val {resolved$unresolved}}",
+      "i" = "Use {.fn nfhs1_find} to examine the spelling."
+    )),
+    invalid_table = cli::cli_abort(c(
+      "x" = "{.arg table} {.val {resolved$invalid_table}} is not available or does not contain all the requested variables: {.val {variables}}",
+      "i" = "Data tables: {.val {nfhs1_tables(con)}}. Pre-joined views: {.val {nfhs1_views(con)}}."
+    )),
+    ambiguous = cli::cli_abort(c(
+      "x" = "More than one table or view contains the variables {.val {variables}}: {.val {resolved$ambiguous}}",
+      "i" = "Give {.arg table} to select one."
+    )),
+    no_covering_view = cli::cli_abort(c(
+      "x" = "Cannot find one view or table that contains all the variables: {.val {variables}}",
+      "i" = "Use {.fn nfhs1_find} to find the tables that contain those variables."
+    )),
+    resolved = NULL
+  )
+
+  view_name <- resolved$view
+  lazy <- .nfhs1_tbl(con, view_name)
+  available_cols <- colnames(lazy)
+
+  requested_lower <- tolower(variables)
+  missing_requested <- setdiff(requested_lower, available_cols)
+  if (length(missing_requested) > 0) {
     cli::cli_abort(c(
-      "x" = "Could not find a single view or table covering all variables: {.val {variables}}",
-      "i" = "Use {.fn nfhs1_find} to check which tables those variables live in."
+      "x" = "The selected view {.val {view_name}} does not show: {.val {missing_requested}}",
+      "i" = "Pre-joined views remove the duplicate ID columns of the right table. Use {.arg table} to select a table."
     ))
   }
 
-  lazy <- dplyr::tbl(con, view_name)
-
-  available_cols <- colnames(lazy)
+  all_vars <- unique(c(requested_lower, tolower(extra_vars)))
   select_cols <- all_vars[all_vars %in% available_cols]
-  missing <- all_vars[!all_vars %in% available_cols]
-  if (length(missing) > 0) {
-    cli::cli_warn("Variables not found in view {.val {view_name}}: {.val {missing}}")
+  missing_extra <- setdiff(tolower(extra_vars), available_cols)
+  if (length(missing_extra) > 0) {
+    cli::cli_warn("{.arg extra_vars} not found in view {.val {view_name}}. Skipped: {.val {missing_extra}}")
   }
 
   dplyr::select(lazy, dplyr::all_of(select_cols))

@@ -2,104 +2,32 @@
 % Please edit documentation in R/geometry.R
 \name{nfhs1_attach_geometry}
 \alias{nfhs1_attach_geometry}
-\title{Attach NFHS-1 geometry to a summarised data frame}
+\title{Attach NFHS-1 geometry to a summarized data frame}
 \usage{
 nfhs1_attach_geometry(
   df,
   level = c("state", "district"),
-  data_dir = getOption("nfhs1.data_dir")
+  bharatviz_dir = NULL,
+  data_dir = NULL
 )
 }
 \arguments{
-\item{df}{Data frame with a \code{v024} column (state) or \code{shdist} column
-(district). Typically the result of a \code{collect()} +
-\code{nfhs1_by_state()} or \code{nfhs1_by_district()} pipeline.}
+\item{df}{Data frame with a numeric \code{v024} column (state).}
 
-\item{level}{\code{"state"} or \code{"district"}.}
+\item{level}{\code{"state"} (recommended) or \code{"district"}.}
 
-\item{data_dir}{Directory containing the corrected GeoJSON files. Defaults
-to \code{getOption("nfhs1.data_dir")}.}
+\item{bharatviz_dir}{Optional path to a local bharatviz clone.}
+
+\item{data_dir}{Optional local directory containing \code{nfhs1_states.geojson}
+(and \code{nfhs1_districts.geojson} if applicable).}
 }
 \value{
-An \code{sf} data frame: one row per geographic unit, geometry column
-attached, columns from \code{df} added. Units without a match in \code{df} have \code{NA}
-for the data columns (so every map feature is drawn).
+An \code{sf} data frame with geometry and joined columns from \code{df}.
 }
 \description{
-Joins state or district boundaries to a data frame produced by
-\code{nfhs1_by_state()} or \code{nfhs1_by_district()}. Returns an \code{sf} object
-ready for \code{ggplot2::geom_sf()}.
-}
-\details{
-\subsection{Geometry source}{
-
-Looks for corrected GeoJSON files (\code{nfhs1_states.geojson},
-\code{nfhs1_districts.geojson}) in the data directory set by
-\code{\link[=nfhs1_connect]{nfhs1_connect()}} or \code{options(nfhs1.data_dir = ...)}. These files are
-produced by \code{inst/scripts/build_geometry.R}, which downloads the
-bharatviz.org originals and applies fixes:
-\itemize{
-\item Adds numeric \code{v024} state codes for direct joins
-\item Renames \code{reg_code} to \code{shdist} to match the DTA variable
-\item Fixes UP Hamirpur (\code{reg_code} 28 -> 168)
-\item Normalises state names ("Himanchal" -> "Himachal", "&" -> "and",
-"New Delhi" -> "Delhi")
-}
-}
-
-\subsection{Join keys}{
-\itemize{
-\item state: joins on \code{v024} (DHS state code, 1-36)
-\item district: joins on \code{shdist}
-}
-}
-
-\subsection{District joins need a state code too}{
-
-NFHS-1's \code{shdist} is a \strong{within-state} district code that restarts at 1 in
-every state (56 distinct values, 393 distinct \verb{(hv024, shdist)} pairs), so a
-district GeoJSON keyed on \code{shdist} alone cannot be joined correctly. Any
-round-appropriate district file you supply must carry the state code as
-well, and you must join on the pair. Combined with the boundary caveat
-below, district mapping is not usable out of the box for NFHS-1.
-}
-}
-\section{Boundary caveat}{
-
-NFHS-1 state codes (\code{v024}) predate the creation of Chhattisgarh, Jharkhand,
-Uttarakhand and Telangana, so the bharatviz NFHS-4 boundary files are \strong{not}
-directly applicable. Supply round-appropriate GeoJSON before mapping.
-}
-
-\examples{
-\dontrun{
-con <- nfhs1_connect("~/data/nfhs1")
-
-# State map of stunting prevalence
-pct_stunted <- nfhs1_domain(con, "nutrition", decode = FALSE) |>
-  nfhs1_by_state() |>
-  dplyr::summarise(pct_stunted = mean(as.integer(hw5 < -200L), na.rm = TRUE) * 100) |>
-  dplyr::collect()
-
-map_sf <- nfhs1_attach_geometry(pct_stunted,
-  level = "state",
-  data_dir = "~/data/nfhs1"
-)
-
-ggplot2::ggplot(map_sf, ggplot2::aes(fill = pct_stunted)) +
-  ggplot2::geom_sf(colour = "white", linewidth = 0.3) +
-  ggplot2::scale_fill_distiller(palette = "YlOrRd", direction = 1) +
-  theme_nfhs1()
-
-# District map
-edu_dist <- nfhs1_domain(con, "education", decode = FALSE) |>
-  nfhs1_by_district() |>
-  dplyr::summarise(mean_schooling = mean(v133, na.rm = TRUE)) |>
-  dplyr::collect()
-
-map_sf <- nfhs1_attach_geometry(edu_dist,
-  level = "district",
-  data_dir = "~/data/nfhs1"
-)
-}
+Joins state boundaries to a summarized data frame from \code{\link[=nfhs1_by_state]{nfhs1_by_state()}}.
+By default downloads simplified India state polygons from
+\href{https://bharatviz.org}{bharatviz} and maps modern split states back to
+NFHS-1 (1992-93) parent-state codes (\code{v024}). You can also supply a local round-specific
+GeoJSON via \code{data_dir}.
 }

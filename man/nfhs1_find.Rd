@@ -16,39 +16,38 @@ nfhs1_find(
 \arguments{
 \item{con}{Connection from \code{\link[=nfhs1_connect]{nfhs1_connect()}}.}
 
-\item{keyword}{Case-insensitive string to search.}
+\item{keyword}{String to find (not case-sensitive).}
 
-\item{table}{Table name to restrict the search.}
+\item{table}{Table name to limit the search.}
 
-\item{fuzzy}{If \code{TRUE}, uses Jaro-Winkler similarity instead of substring
-matching. Results are sorted by similarity score (descending) and include
-a \code{similarity} column.}
+\item{fuzzy}{If \code{TRUE}, uses the Jaro-Winkler similarity, not a substring
+match. The results have a \code{similarity} column, sorted from high to low.}
 
 \item{fuzzy_threshold}{Minimum Jaro-Winkler score to return (0-1). Default
-\code{0.75}. Raise to tighten, lower to widen.}
+\code{0.75}. A higher value gives fewer results. A lower value gives more.}
 
-\item{include_empty}{Include DHS recode slots India did not field
-(labels beginning \verb{na - }, which are 100\% missing). Default \code{FALSE}.}
+\item{include_empty}{Include the DHS recode slots that India did not field
+(labels that start with \verb{na - }, which are 100\% missing). Default \code{FALSE}.}
 }
 \value{
 Tibble with columns \code{variable}, \code{table}, \code{variable_label},
-\code{join_hint} (plus \code{similarity} when \code{fuzzy = TRUE}).
+\code{join_hint} (and \code{similarity} if \code{fuzzy = TRUE}).
 }
 \description{
-Searches variable labels and names. Returns the variable's table, label, and
-which pre-joined view covers it (\code{join_hint}). Prints a domain tip if the
-keyword matches a known topic.
+Finds the keyword in variable labels and names. Returns the table and the
+label of each variable, and the pre-joined view that contains it
+(\code{join_hint}). If the keyword agrees with a known domain, it also shows a tip.
 }
 \details{
-Set \code{fuzzy = TRUE} to match near-spellings via Jaro-Winkler similarity
-(computed in DuckDB). Useful for typos or partial words: \code{"anemea"} still
-finds \code{"anaemia level"}.
+Set \code{fuzzy = TRUE} to find spellings that are almost the same, with the
+Jaro-Winkler similarity in DuckDB. Use it for typos or partial words:
+\code{"anemea"} also finds \code{"anemia level"}.
 }
 \examples{
-\dontrun{
-con <- nfhs1_connect("~/data/nfhs1")
-nfhs1_find(con, "education")
-nfhs1_find(con, "educaton", fuzzy = TRUE) # typo still works
-nfhs1_find(con, "contraceptn", fuzzy = TRUE)
-}
+\dontshow{if (!is.null(getOption("nfhs1.data_dir"))) withAutoprint(\{ # examplesIf}
+con <- nfhs1_connect()
+nfhs1_find(con, "anemia")
+nfhs1_find(con, "anemea", fuzzy = TRUE) # also works with a typo
+nfhs1_disconnect(con)
+\dontshow{\}) # examplesIf}
 }

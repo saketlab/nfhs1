@@ -9,36 +9,38 @@ nfhs1_connect(
   read_only = TRUE,
   memory_limit = "1GB",
   temp_directory = file.path(tempdir(), "nfhs1-duckdb"),
-  threads = 4L
+  threads = getOption("nfhs1.threads", 4L)
 )
 }
 \arguments{
-\item{data_dir}{Directory containing \verb{*.parquet} files and \code{labels.duckdb}.
-Can be set globally via \code{options(nfhs1.data_dir = "...")}.}
+\item{data_dir}{Directory that contains the \verb{*.parquet} files and
+\code{labels.duckdb}. To set it for all calls, use
+\code{options(nfhs1.data_dir = "...")}.}
 
-\item{read_only}{Logical. Default \code{TRUE}. Passed to \code{DBI::dbConnect()}.}
+\item{read_only}{Logical. Default \code{TRUE}. The function gives it to
+\code{DBI::dbConnect()}.}
 
-\item{memory_limit}{DuckDB memory cap. Default \code{"1GB"}; larger operations
-spill to \code{temp_directory} instead of failing.}
+\item{memory_limit}{DuckDB memory limit. Default \code{"1GB"}.}
 
-\item{temp_directory}{DuckDB spill directory. Without a writable one
-DuckDB aborts instead of spilling.}
+\item{temp_directory}{DuckDB spill directory. If DuckDB cannot write to this
+directory, it stops and does not spill.}
 
-\item{threads}{DuckDB thread count. Default \code{4}: each thread holds its own
-row-group buffer, so one-per-core overruns the budget on wide recodes.
-\code{NULL} leaves DuckDB's default.}
+\item{threads}{DuckDB thread count. Default \code{getOption("nfhs1.threads", 4)}.
+Each thread has its own row-group buffer, thus one thread for each core
+goes over the memory limit on wide recodes. \code{NULL} keeps the DuckDB default.}
 }
 \value{
-A \code{DBIConnection} object. Pass to all other \verb{nfhs1_*} functions.
+A \code{DBIConnection} object. Give it to all other \verb{nfhs1_*} functions.
 }
 \description{
 Opens a DuckDB in-memory connection and registers each Parquet file as a
-view, then attaches \code{labels.duckdb} as a read-only schema named \code{labels}.
+view. Then attaches \code{labels.duckdb} as the read-only schema \code{labels}.
 }
 \examples{
-\dontrun{
-con <- nfhs1_connect("~/data/nfhs1")
+\dontshow{if (!is.null(getOption("nfhs1.data_dir"))) withAutoprint(\{ # examplesIf}
+con <- nfhs1_connect()
+# nfhs1_connect() reads getOption("nfhs1.data_dir"). Use data_dir to set a different path
 nfhs1_table(con, "individual")
 nfhs1_disconnect(con)
-}
+\dontshow{\}) # examplesIf}
 }

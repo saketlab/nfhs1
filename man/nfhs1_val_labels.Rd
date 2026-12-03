@@ -9,12 +9,12 @@ nfhs1_val_labels(con, variable, table = NULL, as_vector = FALSE)
 \arguments{
 \item{con}{Connection from \code{\link[=nfhs1_connect]{nfhs1_connect()}}.}
 
-\item{variable}{Variable name (case-insensitive).}
+\item{variable}{Variable name (not case-sensitive).}
 
 \item{table}{Optional table name filter.}
 
 \item{as_vector}{If \code{TRUE}, returns a named character vector
-(\code{c("1" = "Urban", "2" = "Rural")}). Useful for quick lookups.}
+(\code{c("1" = "Urban", "2" = "Rural")}). Use it for quick lookups.}
 }
 \value{
 A tibble with columns \code{value} and \code{label}, or a named character
@@ -24,9 +24,10 @@ vector if \code{as_vector = TRUE}.
 Look up value labels for a variable
 }
 \examples{
-\dontrun{
-con <- nfhs1_connect("~/data/nfhs1")
-nfhs1_val_labels(con, "v025") # tibble
-nfhs1_val_labels(con, "v025", as_vector = TRUE) # named vector
-}
+\dontshow{if (!is.null(getOption("nfhs1.data_dir"))) withAutoprint(\{ # examplesIf}
+con <- nfhs1_connect()
+nfhs1_val_labels(con, "v025", table = "individual") # tibble
+nfhs1_val_labels(con, "v025", table = "individual", as_vector = TRUE) # named vector
+nfhs1_disconnect(con)
+\dontshow{\}) # examplesIf}
 }
