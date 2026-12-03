@@ -1,0 +1,13 @@
+test_that("nfhs1_install_cli writes a working launcher", {
+  dir <- withr::local_tempdir()
+  expect_message(path <- nfhs1_install_cli(dir), "Installed")
+  expect_true(file.exists(path))
+  expect_error(nfhs1_install_cli(dir), "overwrite")
+  expect_no_error(suppressMessages(nfhs1_install_cli(dir, overwrite = TRUE)))
+  skip_on_cran()
+  skip_on_os("windows")
+  skip_if_not(nzchar(system.file(package = "nfhs1")))
+  out <- suppressWarnings(system2(path, "help", stdout = TRUE, stderr = TRUE))
+  expect_true(any(grepl("download", out)))
+  expect_true(any(grepl("questionnaires", out)))
+})
