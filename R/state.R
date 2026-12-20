@@ -78,33 +78,23 @@
   if (!dir.exists(dta_exp)) {
     return(none(dta_exp, "missing"))
   }
-  dta_norm <- normalizePath(dta_exp, mustWork = TRUE)
-  found_paths <- .nfhs1_find_dta(dta_norm)
-  exists_vec <- file.exists(found_paths)
-  found <- expected[exists_vec]
-  missing <- expected[!exists_vec]
-  st <- if (!length(found)) {
-    "missing"
-  } else if (length(missing)) {
-    "partial"
-  } else {
-    "complete"
-  }
-  list(
-    dir = dta_norm,
-    state = st,
-    found_tables = found,
-    missing_tables = missing
-  )
+  out <- none(normalizePath(dta_exp, mustWork = TRUE), "missing")
+  exists_vec <- file.exists(.nfhs1_find_dta(out$dir))
+  out$found_tables <- expected[exists_vec]
+  out$missing_tables <- expected[!exists_vec]
+  if (length(out$found_tables)) out$state <- if (length(out$missing_tables)) "partial" else "complete"
+  out
 }
 
 
 .nfhs1_built_state <- function(data_dir) {
   expected <- names(.NFHS1_DTA_RELPATHS)
-  none <- function(dir) list(
-    dir = dir, state = "missing", tables = character(), missing_tables = expected,
-    labels_ok = FALSE, tagged_na_tables = character(), uncommitted_tables = character()
-  )
+  none <- function(dir) {
+    list(
+      dir = dir, state = "missing", tables = character(), missing_tables = expected,
+      labels_ok = FALSE, tagged_na_tables = character(), uncommitted_tables = character()
+    )
+  }
   if (!.is_scalar_string(data_dir)) {
     return(none(NULL))
   }
@@ -112,60 +102,39 @@
   if (!dir.exists(dir_exp)) {
     return(none(dir_exp))
   }
-  dir_norm <- normalizePath(dir_exp, mustWork = TRUE)
-  pq_files <- list.files(dir_norm, pattern = "\\.parquet$", full.names = TRUE)
-  tables <- sort(tools::file_path_sans_ext(basename(pq_files)))
-  missing <- setdiff(expected, tables)
-
+  out <- none(normalizePath(dir_exp, mustWork = TRUE))
+  tables <- sort(tools::file_path_sans_ext(list.files(out$dir, pattern = "\\.parquet$")))
   if (!length(tables)) {
-    return(none(dir_norm))
+    return(out)
   }
-
-  labels_db <- file.path(dir_norm, "labels.duckdb")
-  labels_ok <- FALSE
-  label_tables <- character()
-  tagged_tables <- character()
-  uncommitted <- character()
-
+  out$tables <- tables
+  out$missing_tables <- setdiff(expected, tables)
+  labels_db <- file.path(out$dir, "labels.duckdb")
   if (file.exists(labels_db)) {
-    probe <- tryCatch({
-      c0 <- DBI::dbConnect(duckdb::duckdb(), dbdir = labels_db, read_only = TRUE)
-      on.exit(DBI::dbDisconnect(c0, shutdown = TRUE), add = TRUE)
-      lt <- if (DBI::dbExistsTable(c0, "meta_variable_labels")) {
-        DBI::dbGetQuery(c0, "SELECT DISTINCT table_name FROM meta_variable_labels")$table_name
-      } else {
-        character()
-      }
-      tk <- if (DBI::dbExistsTable(c0, "meta_build")) {
-        DBI::dbGetQuery(c0, "SELECT DISTINCT table_name FROM meta_build WHERE tagged_na = 'keep'")$table_name
-      } else {
-        character()
-      }
-      list(ok = TRUE, lt = lt, tk = tk)
-    }, error = function(e) list(ok = FALSE, lt = character(), tk = character()))
-    labels_ok <- isTRUE(probe$ok)
-    label_tables <- probe$lt
-    tagged_tables <- probe$tk
-    uncommitted <- setdiff(tables, label_tables)
+    probe <- tryCatch(
+      {
+        c0 <- DBI::dbConnect(.duckdb_drv(), dbdir = labels_db, read_only = TRUE)
+        on.exit(DBI::dbDisconnect(c0, shutdown = TRUE), add = TRUE)
+        q <- function(tbl, sql) if (DBI::dbExistsTable(c0, tbl)) DBI::dbGetQuery(c0, sql)$table_name else character()
+        list(
+          labelled = q("meta_variable_labels", "SELECT DISTINCT table_name FROM meta_variable_labels"),
+          tagged = q("meta_build", "SELECT DISTINCT table_name FROM meta_build WHERE tagged_na = 'keep'")
+        )
+      },
+      error = function(e) NULL
+    )
+    out$labels_ok <- !is.null(probe)
+    out$tagged_na_tables <- sort(as.character(probe$tagged))
+    out$uncommitted_tables <- sort(setdiff(tables, probe$labelled))
   }
-
-  st <- if (!labels_ok || length(uncommitted) > 0L) {
+  out$state <- if (!out$labels_ok || length(out$uncommitted_tables)) {
     "degraded"
-  } else if (length(missing) > 0L) {
+  } else if (length(out$missing_tables)) {
     "partial"
   } else {
     "complete"
   }
-
-  list(
-    dir = dir_norm,
-    state = st,
-    tables = tables,
-    missing_tables = missing,
-    labels_ok = labels_ok,
-    tagged_na_tables = sort(tagged_tables),
-    uncommitted_tables = sort(uncommitted)
-  )
+  out
 }
 
 
@@ -175,10 +144,12 @@
 
 
 .nfhs1_con_state <- function(con) {
-  none <- function(state) list(
-    state = state, valid = FALSE, labels_ok = FALSE,
-    tables = character(), views = character(), memory_limit = NA_character_
-  )
+  none <- function(state) {
+    list(
+      state = state, valid = FALSE, labels_ok = FALSE,
+      tables = character(), views = character(), memory_limit = NA_character_
+    )
+  }
   if (is.null(con)) {
     return(none("none"))
   }
@@ -284,34 +255,46 @@ nfhs1_state <- function(data_dir = getOption("nfhs1.data_dir"),
     ),
     built_partial = list(
       transitions = c("nfhs1_connect", "nfhs1_status", "nfhs1_build", "nfhs1_download", offline_fns),
-      next_action = sprintf("Built %d table(s); missing %s. Connect now with nfhs1_connect(%s) or run nfhs1_setup(%s, %s) for all tables.",
-                            length(built$tables), paste(built$missing_tables, collapse = ", "), dd_arg, raw_arg, dd_arg)
+      next_action = sprintf(
+        "Built %d table(s); missing %s. Connect now with nfhs1_connect(%s) or run nfhs1_setup(%s, %s) for all tables.",
+        length(built$tables), paste(built$missing_tables, collapse = ", "), dd_arg, raw_arg, dd_arg
+      )
     ),
     built_degraded = list(
       transitions = c("nfhs1_build", "nfhs1_connect", offline_fns),
-      next_action = sprintf("Parquet and labels.duckdb are out of sync (%s). Rebuild with nfhs1_build(%s, %s).",
-                            if (!built$labels_ok) "labels.duckdb missing/unreadable" else paste("uncommitted:", paste(built$uncommitted_tables, collapse = ", ")),
-                            raw_arg, dd_arg)
+      next_action = sprintf(
+        "Parquet and labels.duckdb are out of sync (%s). Rebuild with nfhs1_build(%s, %s).",
+        if (!built$labels_ok) "labels.duckdb missing/unreadable" else paste("uncommitted:", paste(built$uncommitted_tables, collapse = ", ")),
+        raw_arg, dd_arg
+      )
     ),
     raw_ready = list(
       transitions = c("nfhs1_build", offline_fns),
-      next_action = sprintf("All %d raw DTA files are ready. Build Parquet + labels.duckdb with nfhs1_build(%s, %s).",
-                            length(raw$found_tables), raw_arg, dd_arg)
+      next_action = sprintf(
+        "All %d raw DTA files are ready. Build Parquet + labels.duckdb with nfhs1_build(%s, %s).",
+        length(raw$found_tables), raw_arg, dd_arg
+      )
     ),
     raw_partial = list(
       transitions = c("nfhs1_build", "nfhs1_download", "nfhs1_setup", offline_fns),
-      next_action = sprintf("Found %d raw DTA file(s); missing %s. Build available tables with nfhs1_build(%s, %s) or finish downloading with nfhs1_download(%s).",
-                            length(raw$found_tables), paste(raw$missing_tables, collapse = ", "), raw_arg, dd_arg, raw_arg)
+      next_action = sprintf(
+        "Found %d raw DTA file(s); missing %s. Build available tables with nfhs1_build(%s, %s) or finish downloading with nfhs1_download(%s).",
+        length(raw$found_tables), paste(raw$missing_tables, collapse = ", "), raw_arg, dd_arg, raw_arg
+      )
     ),
     auth_ready = list(
       transitions = c("nfhs1_setup", "nfhs1_download", offline_fns),
-      next_action = sprintf("DHS credentials detected (%s). Download and build in one step with nfhs1_setup(%s, %s).",
-                            auth$source, raw_arg, dd_arg)
+      next_action = sprintf(
+        "DHS credentials detected (%s). Download and build in one step with nfhs1_setup(%s, %s).",
+        auth$source, raw_arg, dd_arg
+      )
     ),
     list(
       transitions = c("setup_dhsrc", "nfhs1_setup", "nfhs1_download", "nfhs1_build", offline_fns),
-      next_action = sprintf("No built data or DHS credentials found. Run setup_dhsrc() once inside R, then nfhs1_setup(%s, %s).",
-                            raw_arg, dd_arg)
+      next_action = sprintf(
+        "No built data or DHS credentials found. Run setup_dhsrc() once inside R, then nfhs1_setup(%s, %s).",
+        raw_arg, dd_arg
+      )
     )
   )
 
@@ -334,23 +317,73 @@ nfhs1_state <- function(data_dir = getOption("nfhs1.data_dir"),
 }
 
 
+.state_badge <- function(state, other = "dim") {
+  kind <- if (state %in% c("ready", "complete", "open")) {
+    "ok"
+  } else if (state %in% c("partial", "degraded")) {
+    "warn"
+  } else {
+    other
+  }
+  .nfhs1_ui_badge(state, kind)
+}
+
 #' @export
 print.nfhs1_state <- function(x, ...) {
-  cli::cat_line(sprintf("<%s_state: %s> (ready = %s, runtime = %s)",
-                        x$package, x$state, x$ready, x$runtime$mode))
-  cli::cat_line(sprintf("  auth:       %s (source: %s, rdhs: %s)",
-                        x$auth$state, x$auth$source, if (x$auth$rdhs_installed) "installed" else "missing"))
+  ready_badge <- if (isTRUE(x$ready)) {
+    .nfhs1_ui_badge("ready", "ok")
+  } else {
+    .nfhs1_ui_badge(x$state, "warn")
+  }
+  cat(
+    .nfhs1_ui_banner(
+      sprintf("<%s_state: %s>", x$package, x$state),
+      paste0(ready_badge, cli::col_silver(sprintf("   runtime: %s", x$runtime$mode)))
+    ),
+    "\n",
+    sep = ""
+  )
+
+  auth_val <- paste0(
+    .state_badge(x$auth$state, "warn"),
+    cli::col_silver(sprintf(" (source: %s, rdhs: %s)", x$auth$source, if (x$auth$rdhs_installed) "installed" else "missing"))
+  )
+  labels <- "Auth"
+  values <- auth_val
+
   if (!identical(x$raw$state, "unchecked")) {
-    cli::cat_line(sprintf("  raw DTA:    %s (%d found, %d missing)",
-                          x$raw$state, length(x$raw$found_tables), length(x$raw$missing_tables)))
+    labels <- c(labels, "Raw DTA")
+    values <- c(values, paste0(
+      .state_badge(x$raw$state),
+      cli::col_silver(sprintf(" (%d found, %d missing)", length(x$raw$found_tables), length(x$raw$missing_tables)))
+    ))
   }
-  cli::cat_line(sprintf("  built data: %s (%d table(s), labels: %s)",
-                        x$built$state, length(x$built$tables), if (x$built$labels_ok) "ok" else "missing"))
+
+  built_dir_txt <- if (!is.null(x$built$dir)) paste0("  ", .nfhs1_ui_shorten_home(x$built$dir)) else ""
+  labels <- c(labels, "Built data")
+  values <- c(values, paste0(
+    .state_badge(x$built$state),
+    cli::col_silver(sprintf(
+      " (%d table(s), labels: %s)%s",
+      length(x$built$tables), if (x$built$labels_ok) "ok" else "missing", built_dir_txt
+    ))
+  ))
+
   if (!identical(x$connection$state, "none")) {
-    cli::cat_line(sprintf("  connection: %s (%d table(s), %d view(s), memory_limit: %s)",
-                          x$connection$state, length(x$connection$tables), length(x$connection$views),
-                          x$connection$memory_limit %||% "unknown"))
+    labels <- c(labels, "Connection")
+    values <- c(values, paste0(
+      .state_badge(x$connection$state, "warn"),
+      cli::col_silver(sprintf(
+        " (%d table(s), %d view(s), memory_limit: %s)",
+        length(x$connection$tables), length(x$connection$views),
+        x$connection$memory_limit %||% "unknown"
+      ))
+    ))
   }
-  cli::cat_line(sprintf("  next:       %s", x$next_action))
+
+  labels <- c(labels, "Next")
+  values <- c(values, x$next_action)
+
+  cat(paste(.nfhs1_ui_kv(labels, values), collapse = "\n"), "\n", sep = "")
   invisible(x)
 }

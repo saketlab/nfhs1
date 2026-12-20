@@ -1,4 +1,4 @@
-# bharatversh pools these rows; every nfhsX_harmonize() returns the same columns
+# bharatverse pools these rows; every nfhsX_harmonize() returns the same columns
 # NFHS-1 fallbacks: wealth from hh_wealth, NCHS z-scores without hw70-hw72, v312 without v313, no anemia
 
 
@@ -6,8 +6,8 @@
 #'
 #' Returns one domain with the column names and 0/1 coding that
 #' `nfhs1_harmonize()` to `nfhs5_harmonize()` share. The cross-round
-#' functions in the `bharatversh` package (`bharatversh_nfhs_pool()`,
-#' `bharatversh_nfhs_compare()`) call it for each round.
+#' functions in the `bharatverse` package (`pool_nfhs()`,
+#' `compare_nfhs()`) call it for each round.
 #'
 #' NFHS-1 has some round-specific sources. Wealth (`v190`, `v191`) comes from
 #' the separate `hh_wealth` table, joined on state, cluster and household.

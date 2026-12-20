@@ -140,7 +140,7 @@ nfhs1_build <- function(
   dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
   labels_db <- file.path(output_dir, "labels.duckdb")
 
-  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = labels_db)
+  con <- DBI::dbConnect(.duckdb_drv(), dbdir = labels_db)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
   .duckdb_tune(con, memory_limit, temp_directory, threads)
 
@@ -359,7 +359,7 @@ nfhs1_build <- function(
   }
 
   # move Parquet before the label commit; rename is atomic
-  .nfhs1_swap_parquet(staged, out_parquet)
+  .nfhs1_swap_file(staged, out_parquet)
 
   tryCatch(
     DBI::dbWithTransaction(con, {
@@ -393,7 +393,7 @@ nfhs1_build <- function(
 
 #' @keywords internal
 #' @noRd
-.nfhs1_swap_parquet <- function(staged, final) {
+.nfhs1_swap_file <- function(staged, final) {
   if (file.rename(staged, final)) {
     return(invisible(TRUE))
   }
@@ -408,7 +408,7 @@ nfhs1_build <- function(
   }
   if (!file.rename(staged, final)) {
     file.rename(backup, final)
-    cli::cli_abort("Cannot install the new Parquet file at {.path {final}}. The function put back the previous file.")
+    cli::cli_abort("Cannot install the new file at {.path {final}}. The function put back the previous file.")
   }
   unlink(backup)
   invisible(TRUE)

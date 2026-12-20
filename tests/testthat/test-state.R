@@ -56,7 +56,7 @@ test_that("headless mode, resolve_view status enum, and MCP suppression metadata
 
   mcon <- .nfhs1_bare_con(
     "SELECT printf('c%02d', i) AS caseid, CASE WHEN i < 8 THEN 2 ELSE 3 END AS v024,
-            1 AS v025, 
+            1 AS v025,
             1000000 AS v005, i + 1 AS v021, 1 AS v022, 2 AS v106, 2 AS v107, i + 1 AS v133
      FROM range(10) t(i)"
   )

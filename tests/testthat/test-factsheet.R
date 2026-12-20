@@ -14,6 +14,16 @@ test_that("every NFHS-1 fact sheet indicator has unique ID/name, valid recode, a
 
   st <- nfhs1_factsheet_indicators(search = "stunting")
   expect_true("stunting" %in% st$name)
+
+  meas <- nfhs1_factsheet_indicators(search = "measels", fuzzy = TRUE)
+  expect_true("similarity" %in% names(meas))
+  expect_true("measles_1" %in% meas$name)
+  expect_true(all(diff(meas$similarity) <= 0))
+  cs <- nfhs1_factsheet_indicators(search = "cesarean", fuzzy = TRUE)
+  expect_true("caesarean" %in% cs$name)
+  expect_equal(nrow(nfhs1_factsheet_indicators(search = "xyzzyfoobar", fuzzy = TRUE)), 0L)
+  expect_error(nfhs1_factsheet_indicators(search = "measles", fuzzy = "yes"), "TRUE or FALSE")
+  expect_error(nfhs1_factsheet_indicators(search = "measles", fuzzy = TRUE, fuzzy_threshold = 2), "between 0 and 1")
 })
 
 test_that("nfhs1_factsheet computes indicators accurately in DuckDB and rejects rate numbers", {
@@ -38,6 +48,22 @@ test_that("nfhs1_factsheet computes indicators accurately in DuckDB and rejects 
   el_nat <- el[is.na(el$v024) & el$residence == "total", ]
   expect_equal(el_nat$value, 50)
   expect_equal(el_nat$n, 20L)
+
+  expect_output(print(nfhs1_explain("caesarean_private")), "birth in a private health facility", ignore.case = TRUE)
+
+  # only living children age 12-23 months count (16 of 20)
+  vax <- nfhs1_factsheet(con, topic = "Child vaccination")
+  vax_nat <- function(nm) vax[vax$name == nm & is.na(vax$v024) & vax$residence == "total", ]
+  expect_equal(vax_nat("measles_1")$value, 50)
+  expect_equal(vax_nat("measles_1")$n, 16L)
+  expect_equal(vax_nat("bcg")$value, 75)
+  expect_equal(vax_nat("penta_or_dpt_3")$value, 75)
+  expect_equal(vax_nat("polio_3")$value, 50)
+  expect_equal(vax_nat("fully_vaccinated")$value, 50)
+
+  cs <- nfhs1_factsheet(con, indicators = c("caesarean_public", "caesarean_private"))
+  expect_equal(cs$value[cs$name == "caesarean_public" & is.na(cs$v024) & cs$residence == "total"], 50)
+  expect_equal(cs$value[cs$name == "caesarean_private" & is.na(cs$v024) & cs$residence == "total"], 100)
 
   pub_path <- system.file("extdata", "factsheet_published.csv", package = "nfhs1")
   expect_true(nzchar(pub_path) && file.exists(pub_path))

@@ -46,7 +46,12 @@ nfhs1_fertility <- function(con, by = "national", months = 36) {
   }
   b3 <- paste(b3_cols, collapse = ", ")
   # ever-married sample: scale exposure by the DHS all-women factor awfact* / 100
-  aw_col <- switch(by, national = "awfactt", residence = "awfactu", state = "awfactr", state_residence = "awfactr")
+  aw_col <- switch(by,
+    national = "awfactt",
+    residence = "awfactu",
+    state = "awfactr",
+    state_residence = "awfactr"
+  )
   aw_expr <- if (aw_col %in% fields) sprintf("coalesce(%s / 100.0, 1.0)", aw_col) else "1.0"
   # exposure: months of age a - months .. a - 1 in each 5-year group g
   sql <- sprintf(

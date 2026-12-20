@@ -1,16 +1,14 @@
 .mcp_test_con <- function(.local_envir = parent.frame()) {
   rows <- data.frame(
     caseid = paste0("c", 1:10),
-    v024   = c(rep(2L, 8), rep(3L, 2)),
-    
-    v025   = 1L,
-    
-    v005   = 1000000L,
-    v021  = 1:10,
-    v022   = 1L,
-    v106   = c(0, 2, 0, 2, 0, 2, 0, 2, 3, 3),
-    v107   = (1:10) * 2,
-    v133   = 1:10
+    v024 = c(rep(2L, 8), rep(3L, 2)),
+    v025 = 1L,
+    v005 = 1000000L,
+    v021 = 1:10,
+    v022 = 1L,
+    v106 = c(0, 2, 0, 2, 0, 2, 0, 2, 3, 3),
+    v107 = (1:10) * 2,
+    v133 = 1:10
   )
   cols <- names(rows)
   vals <- apply(rows, 1, function(r) {
@@ -19,10 +17,14 @@
   sql <- sprintf("SELECT * FROM (VALUES\n%s\n) AS t(%s)", paste(vals, collapse = ",\n"), paste(cols, collapse = ", "))
   .nfhs1_bare_con(
     sql,
-    var_labels = data.frame(table_name = "individual", variable = c("v024", "v106", "v133"),
-                            variable_label = c("State", "Education level", "Education in single years")),
-    val_labels = data.frame(table_name = "individual", variable = "v024",
-                            value = c(2, 3), label = c("Andhra Pradesh", "Assam")),
+    var_labels = data.frame(
+      table_name = "individual", variable = c("v024", "v106", "v133"),
+      variable_label = c("State", "Education level", "Education in single years")
+    ),
+    val_labels = data.frame(
+      table_name = "individual", variable = "v024",
+      value = c(2, 3), label = c("Andhra Pradesh", "Assam")
+    ),
     .local_envir = .local_envir
   )
 }

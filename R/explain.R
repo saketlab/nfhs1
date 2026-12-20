@@ -80,8 +80,10 @@ nfhs1_explain <- function(indicator, con = NULL) {
 
 # replace derived subexpressions with their names
 .nfhs1_subst <- function(e, derived) {
-  for (nm in names(derived)) if (identical(e, derived[[nm]])) {
-    return(as.name(nm))
+  for (nm in names(derived)) {
+    if (identical(e, derived[[nm]])) {
+      return(as.name(nm))
+    }
   }
   if (is.call(e)) e[-1] <- lapply(as.list(e)[-1], .nfhs1_subst, derived = derived)
   e
@@ -139,12 +141,12 @@ nfhs1_explain <- function(indicator, con = NULL) {
 
 .nfhs1_describe_group <- function(g, lab) {
   if (!is.list(g)) g <- list(g)
+  # with another condition on v, "v is recorded" is not necessary
+  if (length(g) > 1) g <- Filter(function(e) !.nfhs1_is_recorded(e), g)
   term <- .nfhs1_fs_term(.nfhs1_and(g))
   if (!is.na(term)) {
     return(term)
   }
-  # with another condition on v, "v is recorded" is not necessary
-  if (length(g) > 1) g <- Filter(function(e) !.nfhs1_is_recorded(e), g)
   if (length(g) == 1) {
     return(.nfhs1_describe(g[[1]], lab))
   }

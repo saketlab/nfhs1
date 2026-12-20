@@ -310,7 +310,7 @@ nfhs1_status <- function(data_dir = getOption("nfhs1.data_dir"), quiet = FALSE) 
   tbls <- st$tables
   pq <- file.path(st$dir, paste0(tbls, ".parquet"))
   # Parquet metadata gives rows and columns without planning the wide views
-  con <- DBI::dbConnect(duckdb::duckdb())
+  con <- DBI::dbConnect(.duckdb_drv())
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
   meta <- function(sql, f) DBI::dbGetQuery(con, sprintf(sql, DBI::dbQuoteString(con, f)))[[1]][[1]]
   out <- tibble::tibble(
@@ -428,10 +428,10 @@ nfhs1_download_questionnaires <- function(dest, forms = NULL, overwrite = FALSE)
       cli::cli_inform("Skipping {.val {selected$form[i]}} (already at {.path {paths[i]}}).")
       next
     }
-    cli::cli_inform("Downloading {.val {selected$form[i]}} from {.url {selected$url[i]}}...")
+    cli::cli_inform("[{i}/{nrow(selected)}] Downloading {.val {selected$form[i]}} from {.url {selected$url[i]}}...")
     tmp <- paste0(paths[i], ".tmp")
     status <- tryCatch(
-      utils::download.file(selected$url[i], tmp, mode = "wb", quiet = TRUE),
+      utils::download.file(selected$url[i], tmp, mode = "wb", quiet = !.nfhs1_can_prompt()),
       error = function(e) {
         unlink(tmp)
         cli::cli_abort("Download failed for {.val {selected$form[i]}}: {conditionMessage(e)}")
@@ -531,8 +531,10 @@ nfhs1_download_factsheet <- function(dest, overwrite = FALSE) {
 
 # first non-empty value of the argument, the environment variable and the login file
 .nfhs1_login_value <- function(key, rc, arg = NULL) {
-  for (v in list(arg, Sys.getenv(key), rc[[key]])) if (length(v) && nzchar(v)) {
-    return(v)
+  for (v in list(arg, Sys.getenv(key), rc[[key]])) {
+    if (length(v) && nzchar(v)) {
+      return(v)
+    }
   }
   NULL
 }

@@ -19,6 +19,13 @@ indicator,name,topic,label,status,note
 50,institutional_births,Maternal care,Institutional births (%),reproduces,
 51,institutional_births_public,Maternal care,Institutional births in public facility (%),reproduces,
 54,caesarean,Maternal care,Births delivered by caesarean section (%),reproduces,
+55,caesarean_private,Maternal care,Births in a private health facility delivered by caesarean section (%),reproduces,
+56,caesarean_public,Maternal care,Births in a public health facility delivered by caesarean section (%),reproduces,
+57,fully_vaccinated,Child vaccination,"Children age 12-23 months fully vaccinated (BCG, measles, and 3 doses each of polio and DPT) (%)",reproduces,"Excludes polio 0; codes 1-3 (card or mother's report) count as received."
+59,bcg,Child vaccination,Children age 12-23 months who have received BCG (%),reproduces,
+60,polio_3,Child vaccination,Children age 12-23 months who have received 3 doses of polio vaccine (%),reproduces,"Excludes polio 0 (birth dose)."
+61,penta_or_dpt_3,Child vaccination,Children age 12-23 months who have received 3 doses of DPT vaccine (%),reproduces,"NFHS-1 fielded the 3-dose DPT series (h3, h5, h7)."
+62,measles_1,Child vaccination,Children age 12-23 months who have received measles vaccine (%),reproduces,
 81,stunting,Child feeding and nutrition,"Children who are stunted (height-for-age < -2 SD, NCHS in children recode, %)",close,Uses NCHS hw5 in children recode; WHO 2006 hc70 is in the separate heights_weights table.
 82,wasting,Child feeding and nutrition,"Children who are wasted (weight-for-height < -2 SD, NCHS in children recode, %)",close,Uses NCHS hw11 in children recode; WHO 2006 hc72 is in the separate heights_weights table.
 84,underweight,Child feeding and nutrition,"Children who are underweight (weight-for-age < -2 SD, NCHS in children recode, %)",close,Uses NCHS hw8 in children recode; WHO 2006 hc71 is in the separate heights_weights table.

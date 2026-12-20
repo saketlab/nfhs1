@@ -47,6 +47,9 @@ only one group is suppressed, the function also suppresses the next
 smallest group. With \code{group_var = "shdist"} (district), this rule applies in
 each state, because a call with \code{state_code} gives the state total.
 
+For a continuous variable, the MCP statistics leave out the DHS special codes
+(for example 97 and 99 in \code{v133}, or 9998 in \code{hw5}).
+
 The weighted mean is only a point estimate (\code{sum(w * x) / sum(w)}).
 Design-based standard errors must have respondent-level rows, thus this
 function does not give them. Use \code{\link[=nfhs1_svydesign]{nfhs1_svydesign()}} for standard errors.

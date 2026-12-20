@@ -35,6 +35,12 @@
 }
 
 .nfhs1_fs_defs <- function() {
+  vax <- function(x) rlang::expr(!is.na(!!rlang::sym(x)) & !!rlang::sym(x) %in% 1:3)
+  c1223 <- quote(b5 == 1 & v008 - b3 >= 12 & v008 - b3 <= 23)
+  dpt3 <- rlang::expr(!!vax("h3") & !!vax("h5") & !!vax("h7"))
+  polio3 <- rlang::expr(!!vax("h4") & !!vax("h6") & !!vax("h8"))
+  full <- rlang::expr(!!vax("h2") & !!vax("h9") & !!polio3 & !!dpt3)
+
   defs <- list(
     .fsi(1, "pr", hv106 %in% 1:3, hv103 == 1 & hv104 == 2 & hv105 >= 6 & hv105 < 98),
     .fsi(2, "pr", hv105 < 15, hv103 == 1),
@@ -56,6 +62,13 @@
     .fsi(50, "kr", m15 >= 20 & m15 <= 39, !is.na(m15)),
     .fsi(51, "kr", m15 >= 20 & m15 <= 29, !is.na(m15)),
     .fsi(54, "kr", !is.na(m17) & m17 == 1, TRUE),
+    .fsi(55, "kr", !is.na(m17) & m17 == 1, !is.na(m15) & m15 >= 30 & m15 <= 39),
+    .fsi(56, "kr", !is.na(m17) & m17 == 1, !is.na(m15) & m15 >= 20 & m15 <= 29),
+    .fsi(57, "kr", !!full, !!c1223),
+    .fsi(59, "kr", !!vax("h2"), !!c1223),
+    .fsi(60, "kr", !!polio3, !!c1223),
+    .fsi(61, "kr", !!dpt3, !!c1223),
+    .fsi(62, "kr", !!vax("h9"), !!c1223),
     .fsi(81, "kr", hw5 < -200, b5 == 1 & !is.na(hw5) & hw5 < 9996),
     .fsi(82, "kr", hw11 < -200, b5 == 1 & !is.na(hw11) & hw11 < 9996),
     .fsi(84, "kr", hw8 < -200, b5 == 1 & !is.na(hw8) & hw8 < 9996)

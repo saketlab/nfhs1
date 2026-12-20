@@ -10,8 +10,10 @@ test_that("nfhs1_svydesign detects individual, household, and pooled design colu
   d2 <- suppressMessages(nfhs1_svydesign(df_hh))
   expect_s3_class(d2, "survey.design")
 
-  df_pool <- data.frame(weight = c(1, 1, 1, 1), psu_pooled = c("R1_1", "R1_1", "R5_1", "R5_1"),
-                        strata_pooled = c("R1_1", "R1_1", "R5_1", "R5_1"), y = c(1, 0, 1, 0))
+  df_pool <- data.frame(
+    weight = c(1, 1, 1, 1), psu_pooled = c("R1_1", "R1_1", "R5_1", "R5_1"),
+    strata_pooled = c("R1_1", "R1_1", "R5_1", "R5_1"), y = c(1, 0, 1, 0)
+  )
   expect_error(nfhs1_svydesign(df_pool), "design columns")
   df_pool <- structure(df_pool, class = c("nfhs_pooled", class(df_pool)))
   d3 <- suppressMessages(nfhs1_svydesign(df_pool))

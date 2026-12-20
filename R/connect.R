@@ -43,7 +43,7 @@ nfhs1_connect <- function(data_dir = getOption("nfhs1.data_dir"), read_only = TR
   memory_limit <- .check_memory_limit(memory_limit)
   threads <- .check_count(threads, "threads", allow_null = TRUE)
 
-  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:", read_only = read_only)
+  con <- DBI::dbConnect(.duckdb_drv(), dbdir = ":memory:", read_only = read_only)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
   .duckdb_tune(con, memory_limit, temp_directory, threads)
   # The join_order optimizer reads all columns of a wide view, also when there is no join
@@ -60,20 +60,7 @@ nfhs1_connect <- function(data_dir = getOption("nfhs1.data_dir"), read_only = TR
     ))
   }
 
-  labels_db <- file.path(data_dir, "labels.duckdb")
-  labels_ok <- tryCatch(
-    {
-      DBI::dbExecute(con, sprintf("ATTACH '%s' AS labels (READ_ONLY)", .sql_str(labels_db)))
-      .register_label_views(con)
-      TRUE
-    },
-    error = function(e) {
-      cli::cli_warn(
-        "Cannot attach labels.duckdb. The label functions will not work. {conditionMessage(e)}"
-      )
-      FALSE
-    }
-  )
+  labels_ok <- .attach_labels(con, data_dir)
 
   register_views(con)
   .register_cmc_macros(con)
@@ -88,6 +75,33 @@ nfhs1_connect <- function(data_dir = getOption("nfhs1.data_dir"), read_only = TR
     "Connected. {length(parquet_files)} table(s): {paste(tbl_names, collapse = ', ')}"
   )
   on.exit(NULL) # Setup is complete. Do not disconnect on exit
+  con
+}
+
+# TRUE if the label functions will work on this connection
+.attach_labels <- function(con, data_dir) {
+  labels_db <- file.path(data_dir, "labels.duckdb")
+  tryCatch(
+    {
+      DBI::dbExecute(con, sprintf("ATTACH '%s' AS labels (READ_ONLY)", .sql_str(labels_db)))
+      .register_label_views(con)
+      TRUE
+    },
+    error = function(e) {
+      cli::cli_warn(
+        "Cannot attach labels.duckdb. The label functions will not work. {conditionMessage(e)}"
+      )
+      FALSE
+    }
+  )
+}
+
+# skips the slow views of the wide Parquet files
+.nfhs1_connect_labels <- function(data_dir, threads = NULL) {
+  con <- DBI::dbConnect(.duckdb_drv(), dbdir = ":memory:")
+  if (!is.null(threads)) DBI::dbExecute(con, sprintf("SET threads = %d", threads))
+  attr(con, "nfhs1_labels") <- .attach_labels(con, data_dir)
+  attr(con, "nfhs_data_dir") <- data_dir
   con
 }
 

@@ -41,9 +41,7 @@ test_that("nfhs1 upholds <8GB RAM promise: multi-chunk build, lazy queries, and 
     v021 = rep(1:4, length.out = n),
     v022 = rep(1:2, length.out = n),
     v024 = rep(c(2L, 3L), length.out = n),
-    
     v025 = rep(c(1L, 2L), length.out = n),
-    
     v106 = rep(0:3, length.out = n),
     v107 = rep(1:4, length.out = n),
     v133 = rep(c(0L, 5L, 10L, 12L), length.out = n),

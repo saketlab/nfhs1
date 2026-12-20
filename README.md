@@ -7,44 +7,52 @@
 <!-- badges: end -->
 
 nfhs1 is an R package for analysis of the unit-level data of the first
-[National Family Health Survey](https://dhsprogram.com/methodology/survey/survey-display-46.cfm) of India (NFHS-1, 1992-93),
-covering 25 states and UTs, Delhi included. Sikkim was not surveyed. **All builds and analyses run
-on laptops with `<8GB RAM`**. It has full
-functional parity with `nfhs5` and reproduces official fact sheets. The
-[`bharatversh`](https://github.com/saketlab/bharatversH) package pools it with
-`nfhs2` to `nfhs5`.
+[National Family Health Survey](https://dhsprogram.com/methodology/survey/survey-display-46.cfm)
+of India (NFHS-1, 1992-93). The survey covers 25 states, Delhi included. Sikkim was not surveyed.
+The package finds variables, decodes value labels, sets up the survey design,
+reproduces the official NFHS-1 Fact Sheet, and maps results by state. Builds and
+analyses run on a laptop with 8 GB of RAM.
+
+## Installation
+
+```r
+# install.packages("pak")
+pak::pak("saketlab/nfhs1")
+```
 
 ## Get the data
 
-The DHS Program gives NFHS-1 microdata only to registered users. Register at the
+The DHS Program gives NFHS-1 only to registered users. Register at the
 [DHS Program](https://dhsprogram.com/data/dataset_admin/login_main.cfm) and
-request the India 1992-93 datasets. Then download and build in one step (or run
-`nfhs1_build()` if you already have the Stata DTA files):
+request the India 1992-93 datasets. Then download and build in one step:
 
 ```r
 library(nfhs1)
 
-# One-time guided DHS login setup inside R (no terminal needed; shared by nfhs1..nfhs5)
+# One time: save the DHS login. nfhs1 to nfhs5 share it
 setup_dhsrc()
 
-# One-step download (via DHS login) + build to Parquet and labels.duckdb
+# Download the Stata files, then build the Parquet files and labels.duckdb
 nfhs1_setup("~/data/nfhs1_dta", "~/data/nfhs1")
 
-# Or build from Stata DTA files already on disk:
+# Or build from Stata files that you already have
 nfhs1_build(dta_root = "~/data/NFHS1", output_dir = "~/data/nfhs1")
 
-# Inspect what is built
+# Show what is built
 nfhs1_status("~/data/nfhs1")
+```
 
-# Download the official public NFHS-1 questionnaire PDFs and India Fact Sheet (no DHS login needed)
+The questionnaires and the fact sheet are public. They need no login:
+
+```r
 nfhs1_download_questionnaires("~/docs/nfhs1")
 nfhs1_download_factsheet("~/docs/nfhs1")
 ```
 
-All five packages (`nfhs1` through `nfhs5`) share one DHS login file by
-default, so you only enter your DHS credentials once.
-
 ## Quickstart
+
+Women with secondary or higher education by state, with survey weights, 95%
+confidence intervals and a map:
 
 ```r
 library(nfhs1)
@@ -52,52 +60,88 @@ library(dplyr)
 
 con <- nfhs1_connect("~/data/nfhs1")
 
-# Browse categorized research domains and harmonized fact sheet indicators
-nfhs1_domain_info()
-nfhs1_factsheet_indicators()
-
-# Survey-weighted education estimate by state
 options(survey.lonely.psu = "adjust")
-edu <- nfhs1_domain(con, "education") |>
+design <- nfhs1_domain(con, "education") |>
   collect() |>
-  mutate(secondary_plus = as.integer(v106 >= 2))
+  mutate(secondary_plus = as.integer(v106 >= 2)) |>
+  nfhs1_svydesign()
 
-design <- nfhs1_svydesign(edu)
 by_state <- nfhs1_svyby(design, ~secondary_plus, ~v024) |>
   nfhs1_decode(con, v024, table = "individual")
 
 nfhs1_plot_ranked_bar(by_state, secondary_plus) + scale_y_percent()
 nfhs1_plot_map(by_state, secondary_plus, name = "% secondary+")
 
-# Search variables and verbatim questionnaire wording
-nfhs1_find(con, "education")
-nfhs1_questions("drinking water")
-
 nfhs1_disconnect(con)
 ```
 
-## Cross-round analysis (NFHS-1 to NFHS-5)
-
-The [`bharatversh`](https://github.com/saketlab/bharatversH) package pools and
-compares `nfhs1` to `nfhs5`, and maps NFHS indicators to LASI Wave 1. Each round
-package gives it the same harmonized rows with `nfhs1_harmonize()`:
+## Find variables and indicators
 
 ```r
-cons <- bharatversh::bharatversh_nfhs_connect(base_dir = "~/data")
-pooled <- bharatversh::bharatversh_nfhs_pool(cons, "nutrition", era = "nfhs1")
-nfhs1_svyby(nfhs1_svydesign(pooled), ~stunted, ~round)
-bharatversh::bharatversh_nfhs_disconnect(cons)
+nfhs1_find(con, "education")                       # variable names and labels
+nfhs1_find(con, "eduction", fuzzy = TRUE)          # accepts misspellings
+nfhs1_questions("drinking water")                  # full questionnaire wording
+nfhs1_domain_info()                                # ready-made sets of variables
+nfhs1_factsheet_indicators(search = "stunting")    # fact sheet indicators
+nfhs1_explain("stunting")                          # definition of an indicator
 ```
 
-## Memory (<8GB RAM)
+## Command line
 
-Every operation in `nfhs1` runs on a laptop with **`<8GB RAM`**:
+Install the `nfhs1` command one time from R. The directory must be on your `PATH`:
 
-- **Queries (`nfhs1_connect()`)**: Run lazily in DuckDB with a default
-  `memory_limit = "1GB"` and automatic disk spilling (`temp_directory`), so
-  fact sheets, summaries, and joins never pull millions of rows into R RAM.
-- **Builds (`nfhs1_build()`)**: Stream wide Stata `.DTA` files in bounded
-  chunks (`chunk_bytes = 1e9`, `max_memory = "6GB"` guard), thus the peak
-  memory stays below 8GB.
+```r
+nfhs1::nfhs1_install_cli("~/.local/bin")
+```
 
-Read `vignette("getting-started")`, `vignette("data-preparation")`, and `vignette("reproducing-factsheets")` for step-by-step guides.
+```bash
+# Search. These commands need no microdata
+nfhs1 indicators stuntng --fuzzy
+nfhs1 explain stunting
+nfhs1 questions "drinking water" --limit 5
+
+# Download and build
+nfhs1 setup ~/data/nfhs1_dta ~/data/nfhs1
+nfhs1 status
+
+# Estimate from ~/data/nfhs1, $NFHS1_DATA_DIR or --data-dir
+nfhs1 estimate stunting --sort desc --top 10
+nfhs1 fertility --by state --tfr-only --sort desc --top 10
+nfhs1 mortality --by residence --measure IMR,U5MR
+
+# Export to CSV, TSV, JSON, Parquet or DuckDB
+nfhs1 estimate stunting --out stunting_states.csv
+```
+
+`nfhs1 help` gives all commands and options.
+
+## Other rounds and surveys
+
+[bharatverse](https://bharatverse.saketlab.org) joins nfhs1 with `nfhs2`, `nfhs3`, `nfhs4` and `nfhs5`,
+the Longitudinal Ageing Study in India and the National Sample Surveys. It tells you which
+indicators are comparable. It also pools the NFHS rounds on common state borders:
+
+```r
+library(bharatverse)
+
+cons <- connect_nfhs(base_dir = "~/data")
+compare_nfhs(cons, indicators = "stunting")
+
+pooled <- pool_nfhs(cons, "nutrition", era = "nfhs1")
+nfhs1_svyby(nfhs1_svydesign(pooled), ~stunted, ~round)
+disconnect_nfhs(cons)
+```
+
+## Memory
+
+- **Queries (`nfhs1_connect()`)** run lazily in DuckDB with
+  `memory_limit = "1GB"` and spill to `temp_directory`. Results stay in DuckDB
+  until you call `collect()`.
+- **Builds (`nfhs1_build()`)** read the Stata files in chunks
+  (`chunk_bytes = 1e9`) and stop if the estimate exceeds `max_memory = "6GB"`.
+
+## Learn more
+
+- `vignette("getting-started")`: the sample design and survey weights.
+- `vignette("data-preparation")`: download and build the data.
+- `vignette("reproducing-factsheets")`: reproduce the official fact sheet.

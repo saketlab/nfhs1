@@ -47,6 +47,20 @@
 .is_scalar_number <- function(x) length(x) == 1L && is.numeric(x) && !is.na(x)
 
 
+.check_flag <- function(x, arg) {
+  if (length(x) != 1L || is.na(x) || !is.logical(x)) {
+    cli::cli_abort("{.arg {arg}} must be TRUE or FALSE.")
+  }
+}
+
+
+.check_fraction <- function(x, arg) {
+  if (!.is_scalar_number(x) || !is.finite(x) || x < 0 || x > 1) {
+    cli::cli_abort("{.arg {arg}} must be a single finite number between 0 and 1.")
+  }
+}
+
+
 .check_count <- function(x, arg, allow_null = FALSE) {
   if (allow_null && is.null(x)) {
     return(NULL)
@@ -544,4 +558,13 @@ nfhs1_birth_sequences <- function(con, by = NULL, max_parity = 8L) {
   set(value)
   do.call(on.exit, list(substitute(set(old)), add = TRUE, after = FALSE), envir = envir)
   invisible(old)
+}
+
+# CRAN policy: keep DuckDB out of ~/.duckdb; older duckdb has no shared_home
+.duckdb_drv <- function() {
+  if ("shared_home" %in% names(formals(duckdb::duckdb))) {
+    duckdb::duckdb(shared_home = FALSE)
+  } else {
+    duckdb::duckdb()
+  }
 }

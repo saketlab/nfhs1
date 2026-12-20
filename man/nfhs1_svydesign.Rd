@@ -10,7 +10,7 @@ nfhs1_svydesign(df, weight = NULL)
 \item{df}{A collected data frame with \code{v005}/\code{v021}/\code{v022} (individual
 recode), \code{hv005}/\code{hv021}/\code{hv022}
 (household / household member recode), or pooled columns from
-\code{bharatversh::bharatversh_nfhs_pool()}. Usually the result of \code{\link[=nfhs1_domain]{nfhs1_domain()}} or \code{\link[=nfhs1_table]{nfhs1_table()}},
+\code{bharatverse::pool_nfhs()}. Usually the result of \code{\link[=nfhs1_domain]{nfhs1_domain()}} or \code{\link[=nfhs1_table]{nfhs1_table()}},
 then \code{\link[dplyr:collect]{dplyr::collect()}}.}
 
 \item{weight}{Optional weight column to use instead of the national weight
@@ -31,7 +31,7 @@ Finds the recode of \code{df} and uses its design columns:
 it, such as \code{mother_child}.
 \item \code{hv005}/\code{hv021}/\code{hv022} for the household and household member recodes.
 \item \code{weight}/\code{psu_pooled}/\code{strata_pooled} for pooled multi-round data of
-class \code{"nfhs_pooled"} from \code{bharatversh::bharatversh_nfhs_pool()}. These
+class \code{"nfhs_pooled"} from \code{bharatverse::pool_nfhs()}. These
 weights are already divided by 1e6.
 }
 
