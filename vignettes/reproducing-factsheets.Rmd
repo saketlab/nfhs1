@@ -1,0 +1,228 @@
+---
+title: "Reproduce the NFHS-1 Fact Sheet"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Reproduce the NFHS-1 Fact Sheet}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+
+
+This vignette shows how to download the official **NFHS-1 (1992-93) India Summary Report / Key Findings Fact Sheet (SR162)** PDF, compute the
+key NFHS-1 (1992-93) indicators from unit-level DHS microdata with
+`nfhs1_factsheet()`, `nfhs1_fertility()`, and `nfhs1_child_mortality()`, and
+verify them against the published India figures bundled in the package.
+
+## 1. Download the official NFHS-1 Fact Sheet PDF
+
+No DHS login is required to download the official fact sheet PDF (`NFHS1_India_Key_Findings_SR162.pdf`).
+Run the bundled script from a terminal or call `nfhs1_download_factsheet()`
+directly in R:
+
+```sh
+Rscript inst/scripts/download_factsheet.R data-raw/factsheet
+```
+
+
+``` r
+library(nfhs1)
+library(dplyr)
+library(ggplot2)
+
+# Downloads https://www.dhsprogram.com/pubs/pdf/SR162/SR162.pdf
+nfhs1_download_factsheet("~/docs/nfhs1")
+```
+
+## 2. Inspect the bundled published India benchmarks
+
+`nfhs1` bundles the official published India values for NFHS-1 (1992-93) in
+`inst/extdata/factsheet_published.csv` (sourced from the official DHS Program
+SR162 publication and DHS StatCompiler `IA1993DHS`):
+
+
+``` r
+published <- read.csv(
+  system.file("extdata", "factsheet_published.csv", package = "nfhs1"),
+  stringsAsFactors = FALSE
+)
+head(published)
+#>   indicator                 name residence published                source
+#> 1         7          electricity     total      50.9 DHS IA1993DHS / SR162
+#> 2        28    contraception_any     total      40.7 DHS IA1993DHS / SR162
+#> 3        29 contraception_modern     total      36.5 DHS IA1993DHS / SR162
+#> 4        30 female_sterilization     total      27.4 DHS IA1993DHS / SR162
+#> 5        31   male_sterilization     total       3.5 DHS IA1993DHS / SR162
+#> 6        32                  iud     total       1.9 DHS IA1993DHS / SR162
+```
+
+## 3. Compute NFHS-1 fact sheet indicators from microdata
+
+Connect to your built NFHS-1 Parquet directory (created once with
+`nfhs1_setup()` or `nfhs1_build()`) and compute all harmonized indicators in
+DuckDB:
+
+
+``` r
+con <- nfhs1_connect("~/data/nfhs1")
+
+# Browse all available harmonized indicators by topic
+nfhs1_factsheet_indicators()
+#> # A tibble: 30 × 7
+#>    indicator name                       topic          label recode status note 
+#>        <int> <chr>                      <chr>          <chr> <chr>  <chr>  <chr>
+#>  1         1 women_ever_attended_school Population     Fema… pr     repro… <NA> 
+#>  2         2 population_under_15        Population     Popu… pr     repro… <NA> 
+#>  3         3 sex_ratio                  Population     Sex … pr     repro… <NA> 
+#>  4         7 electricity                Household      Hous… hr     repro… Hous…
+#>  5        16 women_10yrs_school         Education      Wome… ir     repro… <NA> 
+#>  6        20 women_married_before_18    Marriage and … Wome… ir     close  Uses…
+#>  7        23 teen_mothers_or_pregnant   Marriage and … Wome… ir     close  NFHS…
+#>  8        28 contraception_any          Family planni… Curr… ir     repro… <NA> 
+#>  9        29 contraception_modern       Family planni… Curr… ir     repro… <NA> 
+#> 10        30 female_sterilization       Family planni… Curr… ir     repro… <NA> 
+#> # ℹ 20 more rows
+
+# Compute national and state estimates (total, urban, rural) in DuckDB
+computed <- nfhs1_factsheet(con, level = "state")
+
+# Keep India national rows (v024 is NA for India)
+india_computed <- computed |>
+  filter(is.na(v024)) |>
+  select(indicator, name, topic, label, residence, value, n)
+```
+
+## 4. Inspect exact indicator rules with `nfhs1_explain()`
+
+Every indicator in `nfhs1_factsheet()` documents its source recode, survey
+weight, numerator condition, and denominator population rules. Passing `con`
+also reports how many records each rule keeps and removes:
+
+
+``` r
+nfhs1_explain("contraception_modern", con)
+#> ── contraception_modern ────────────────────────────────────────────────────────
+#> Currently married women using: any modern method (%)
+#> ✔ same as the published fact sheets   fact sheet #29
+#> From women's interviews. Survey weights: v005 (India) and sweight (states, districts)
+#> 
+#> Counts as yes
+#>   ✔ Current use by method type (v313): modern method
+#> 
+#> Population
+#>   All women's interviews: 89,777
+#>   ✔ Currently married
+#>       ███████████████████░     84,558 kept   ✖ 5,219 removed
+#>       v502 == 1
+#> 
+#> India: 36.3%  (weighted, 31,795 of 84,558 count as yes)
+nfhs1_explain("stunting", con)
+#> ── stunting ────────────────────────────────────────────────────────────────────
+#> Children who are stunted (height-for-age < -2 SD, NCHS in children recode, %)
+#> ≈ near the published fact sheets   fact sheet #81
+#> From births in the last 5 years. Survey weights: v005 (India) and sweight (states, districts)
+#> 
+#> Counts as yes
+#>   ✔ Ht/a standard deviations (hw5) < -200
+#> 
+#> Population
+#>   All births in the last 5 years: 48,959
+#>   ✔ Child is alive
+#>       ██████████████████░░     45,279 kept   ✖ 3,680 removed
+#>       b5 == 1
+#>   ✔ Ht/a standard deviations (hw5) < 9996
+#>       ███████████░░░░░░░░░     26,892 kept   ✖ 18,387 removed
+#>       !is.na(hw5) & hw5 < 9996
+#> 
+#> India: 51.8%  (weighted, 12,946 of 26,892 count as yes)
+#> 
+#> ℹ Uses NCHS hw5 in children recode; WHO 2006 hc70 is in the separate heights_weights table.
+nfhs1_explain("institutional_births", con)
+#> ── institutional_births ────────────────────────────────────────────────────────
+#> Institutional births (%)
+#> ✔ same as the published fact sheets   fact sheet #50
+#> From births in the last 5 years. Survey weights: v005 (India) and sweight (states, districts)
+#> 
+#> Counts as yes
+#>   ✔ Birth in a health facility
+#> 
+#> Population
+#>   All births in the last 5 years: 48,959
+#>   ✔ Place of delivery (m15) is recorded
+#>       ████████████████████     48,959 kept   ✖ 0 removed
+#>       !is.na(m15)
+#> 
+#> India: 25.5%  (weighted, 13,478 of 48,959 count as yes)
+```
+
+## 5. Fertility and child mortality rates
+
+Total fertility rate (TFR) and child mortality rates (NNMR, IMR, U5MR) follow
+the DHS period-rate and synthetic-cohort life-table algorithms:
+
+
+``` r
+fert <- nfhs1_fertility(con, by = "national") |>
+  filter(age_group == "TFR") |>
+  transmute(name = "tfr", residence = "total", value = rate)
+
+mort <- nfhs1_child_mortality(con, by = "national") |>
+  filter(measure %in% c("NNMR", "IMR", "U5MR")) |>
+  transmute(name = tolower(measure), residence = "total", value = rate)
+```
+
+## 6. Compare microdata estimates against the published fact sheet
+
+Join your computed India figures with the published reference CSV to check
+reproduction accuracy:
+
+
+``` r
+all_computed <- bind_rows(
+  india_computed |> select(name, residence, value),
+  fert,
+  mort
+)
+
+compared <- published |>
+  inner_join(all_computed, by = c("name", "residence")) |>
+  mutate(
+    rounded = ifelse(name == "sex_ratio", round(value), round(value, 1)),
+    diff = round(rounded - published, 2)
+  )
+
+compared |>
+  summarise(
+    indicators_compared = n(),
+    within_0.5_pt = sum(abs(diff) <= 0.5),
+    within_1.5_pt = sum(abs(diff) <= 1.5),
+    median_abs_diff = median(abs(diff))
+  )
+#>   indicators_compared within_0.5_pt within_1.5_pt median_abs_diff
+#> 1                  18            12            13            0.15
+
+compared |>
+  filter(name != "sex_ratio") |>
+  ggplot(aes(x = published, y = value)) +
+  geom_abline(colour = "grey60", linewidth = 0.4) +
+  geom_point(size = 2.5, colour = nfhs1_colours[["Urban"]], alpha = 0.85) +
+  labs(
+    x = "Published NFHS-1 value",
+    y = "Calculated from microdata",
+    title = "NFHS-1 (1992-93) India Fact Sheet reproduction"
+  ) +
+  theme_nfhs1()
+```
+
+<img src="images/reproducing-factsheets-unnamed-chunk-6-1.png" alt="" width="100%" />
+
+## 7. Round-specific methodological notes for NFHS-1
+
+- **Ever-married women denominator**: NFHS-1 interviewed ever-married women aged 13-49 (unlike NFHS-3 through NFHS-5, which interviewed all women aged 15-49). Published all-women rates apply the all-woman factor (`awfactt`).
+- **Child anthropometry**: `children` carries NCHS reference z-scores (`hw5`, `hw8`, `hw11`); WHO 2006 z-scores (`hc70`, `hc71`, `hc72`) are in the separate `heights_weights` recode (`IAHW22FL.DTA`).
+- **State coverage**: 25 states including Delhi (Sikkim was not surveyed in NFHS-1).
+
+
+``` r
+nfhs1_disconnect(con)
+```

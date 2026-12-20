@@ -1,0 +1,90 @@
+---
+title: "Prepare the NFHS-1 Data"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Prepare the NFHS-1 Data}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
+```
+
+The DHS Program distributes NFHS-1 (1992-93) microdata only to registered users.
+Download the Stata (`.DTA`) files once, then build the local Parquet files and
+`labels.duckdb`.
+
+## 1. Request access at the DHS Program
+
+Register at the [DHS Program](https://dhsprogram.com/data/dataset_admin/login_main.cfm)
+and request approval for **India 1992-93 (NFHS-1)** (`IA1993DHS`).
+
+Expected Stata recode files:
+
+```
+NFHS1/
+  Births/IABR23FL.DTA
+  Children/IAKR23FL.DTA
+  Household/IAHR23FL.DTA
+  HouseholdMember/IAPR23FL.DTA
+  Individual/IAIR23FL.DTA
+  HeightsAndWeights/IAHW22FL.DTA
+  Wealth/IAWI22FL.DTA
+```
+
+## 2. One-step download and build inside your IDE
+
+Install the optional build/download helpers once:
+
+```{r}
+install.packages(c("rdhs", "httr", "getPass", "haven", "arrow"))
+```
+
+Then run `nfhs1_setup()` (all five packages `nfhs1` through `nfhs5` share one
+DHS login file so you enter your credentials only once):
+
+```{r}
+library(nfhs1)
+
+nfhs1_setup(
+  dta_dir    = "~/data/nfhs1_dta",
+  output_dir = "~/data/nfhs1"
+)
+
+# Verify built tables, row counts, and sizes
+nfhs1_status("~/data/nfhs1")
+```
+
+Or build from DTA files you downloaded manually (any subfolder or flat layout):
+
+```{r}
+nfhs1_build(dta_root = "~/data/NFHS1", output_dir = "~/data/nfhs1")
+```
+
+## 3. Download the official public questionnaires and India Fact Sheet (no DHS login needed)
+
+```{r}
+nfhs1_questionnaire_urls()
+nfhs1_download_questionnaires("~/docs/nfhs1")
+nfhs1_download_factsheet("~/docs/nfhs1")
+```
+
+Or run the bundled standalone script to save the official fact sheet PDF:
+
+```sh
+Rscript inst/scripts/download_factsheet.R data-raw/factsheet
+```
+
+## 4. Command-line interface
+
+```{r}
+nfhs1_install_cli("~/.local/bin")
+```
+
+```sh
+nfhs1 setup ~/data/nfhs1_dta ~/data/nfhs1
+nfhs1 status ~/data/nfhs1
+nfhs1 questionnaires ~/docs/nfhs1
+nfhs1 factsheet ~/docs/nfhs1
+```

@@ -1,0 +1,184 @@
+---
+title: "Getting Started: The NFHS-1 Sample Design and Survey Weights"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting Started: The NFHS-1 Sample Design and Survey Weights}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+
+
+If you are new to survey data, three concepts control every estimate you compute
+from NFHS-1 (1992-93): **strata**, **clusters (PSUs)**, and **survey weights**.
+
+## 1. The NFHS-1 sample
+
+NFHS-1 interviewed 88,562 households and 89,777 ever-married women aged 13-49 across 25 states and UTs, Delhi included. Sikkim was not surveyed. Like all DHS
+surveys, NFHS-1 used a **stratified two-stage cluster design**:
+
+1. **Strata** (`v022` / `hv022`) divide each state into urban and rural sampling
+   frames so every area is guaranteed coverage.
+2. **Primary Sampling Units / clusters** (`v021` / `hv021`) are villages or
+   urban census blocks selected with probability proportional to size. Because
+   neighbors in the same cluster are more similar than random strangers, ignoring
+   clustering makes standard errors too small.
+3. **Survey weights** (`v005` / `hv005`, divided by `1,000,000`) correct for
+   unequal selection probabilities and non-response so state and national
+   estimates represent the population.
+
+In NFHS-1, the individual recode uses `v005` (weight / 1e6), `v021` (PSU/cluster), and `v022` (stratum). `nfhs1_svydesign()` detects these automatically.
+
+## 2. Connect and explore variables
+
+
+``` r
+library(nfhs1)
+library(dplyr)
+
+con <- nfhs1_connect("~/data/nfhs1")
+
+# Browse curated research domains by category
+nfhs1_domain_info()
+#> # A tibble: 9 × 7
+#>   domain              category            description view  recode weight n_vars
+#>   <chr>               <chr>               <chr>       <chr> <chr>  <chr>   <int>
+#> 1 nutrition           Health & nutrition  Child stun… moth… indiv… v005        6
+#> 2 reproductive_health Demography & ferti… Contracept… indi… indiv… v005       10
+#> 3 education           Socioeconomic & ed… Women's ed… indi… indiv… v005        6
+#> 4 wealth              Socioeconomic & ed… Standalone… weal… <NA>   <NA>        3
+#> 5 marriage            Demography & ferti… Marital st… indi… indiv… v005        8
+#> 6 births              Demography & ferti… Full birth… birt… indiv… v005        8
+#> 7 household           Household & living… Electricit… hous… house… hv005       7
+#> 8 maternal_health     Maternal & child h… Antenatal … chil… indiv… v005       10
+#> 9 child_health        Maternal & child h… Childhood … chil… indiv… v005       13
+
+# Search variable labels (supports typo-tolerant fuzzy search)
+nfhs1_find(con, "schooling")
+#> # A tibble: 0 × 4
+#> # ℹ 4 variables: variable <chr>, table <chr>, variable_label <chr>,
+#> #   join_hint <chr>
+nfhs1_find(con, "anemea", fuzzy = TRUE)
+#> # A tibble: 0 × 5
+#> # ℹ 5 variables: variable <chr>, table <chr>, variable_label <chr>,
+#> #   similarity <dbl>, join_hint <chr>
+
+# Read the full verbatim questionnaire wording (works offline)
+nfhs1_questions("drinking water")
+#> # A tibble: 5 × 7
+#>   questionnaire  page question_no question_text       response_options n_options
+#>   <chr>         <int> <chr>       <chr>               <chr>                <int>
+#> 1 household         7 22          What is the main s… RESIDENCE /YARD…         7
+#> 2 household         7 25          What is the main s… RESIDENCE/YARD/…         5
+#> 3 woman             6 135         Now | would like t… RESIDENCE/YARD/…        13
+#> 4 woman             7 138         PIPED PUBLIC GROUN… IN YARD/PLOT=21…         9
+#> 5 village           1 13          Main sources of dr… PIPED WATER=A; …         5
+#> # ℹ 1 more variable: skip_to <chr>
+```
+
+## 3. Compute survey-weighted estimates with 95% confidence intervals
+
+Every domain from `nfhs1_domain()` automatically brings along the survey design
+columns needed by `nfhs1_svydesign()`:
+
+
+``` r
+options(survey.lonely.psu = "adjust")
+
+edu <- nfhs1_domain(con, "education") |>
+  collect() |>
+  mutate(secondary_plus = as.integer(v106 >= 2))
+
+design <- nfhs1_svydesign(edu)
+
+# National weighted estimate
+survey::svymean(~secondary_plus, design, na.rm = TRUE)
+#>                  mean     SE
+#> secondary_plus 0.2212 0.0037
+
+# State-level estimates with 95% Wald confidence intervals
+by_state <- nfhs1_svyby(design, ~secondary_plus, ~v024) |>
+  nfhs1_decode(con, v024, table = "individual")
+
+nfhs1_plot_ranked_bar(by_state, secondary_plus) + scale_y_percent()
+```
+
+<img src="images/getting-started-unnamed-chunk-2-1.png" alt="" width="100%" />
+
+## 4. Harmonized fact sheet indicators, fertility, and child mortality
+
+
+``` r
+# Inspect available harmonized indicators by topic
+nfhs1_factsheet_indicators()
+#> # A tibble: 30 × 7
+#>    indicator name                       topic          label recode status note 
+#>        <int> <chr>                      <chr>          <chr> <chr>  <chr>  <chr>
+#>  1         1 women_ever_attended_school Population     Fema… pr     repro… <NA> 
+#>  2         2 population_under_15        Population     Popu… pr     repro… <NA> 
+#>  3         3 sex_ratio                  Population     Sex … pr     repro… <NA> 
+#>  4         7 electricity                Household      Hous… hr     repro… Hous…
+#>  5        16 women_10yrs_school         Education      Wome… ir     repro… <NA> 
+#>  6        20 women_married_before_18    Marriage and … Wome… ir     close  Uses…
+#>  7        23 teen_mothers_or_pregnant   Marriage and … Wome… ir     close  NFHS…
+#>  8        28 contraception_any          Family planni… Curr… ir     repro… <NA> 
+#>  9        29 contraception_modern       Family planni… Curr… ir     repro… <NA> 
+#> 10        30 female_sterilization       Family planni… Curr… ir     repro… <NA> 
+#> # ℹ 20 more rows
+nfhs1_explain("stunting")
+#> ── stunting ────────────────────────────────────────────────────────────────────
+#> Children who are stunted (height-for-age < -2 SD, NCHS in children recode, %)
+#> ≈ near the published fact sheets   fact sheet #81
+#> From births in the last 5 years. Survey weights: v005 (India) and sweight (states, districts)
+#> 
+#> Counts as yes
+#>   ✔ Hw5 < -200
+#> 
+#> Population
+#>   ✔ Child is alive
+#>       b5 == 1
+#>   ✔ Hw5 < 9996
+#>       !is.na(hw5) & hw5 < 9996
+#> 
+#> ℹ Uses NCHS hw5 in children recode; WHO 2006 hc70 is in the separate heights_weights table.
+
+# Compute indicators, TFR, and child mortality rates directly in DuckDB
+nfhs1_factsheet(con, indicators = c("stunting", "contraception_modern"))
+#> # A tibble: 141 × 8
+#>    indicator name     topic                    label  v024 residence value     n
+#>        <int> <chr>    <chr>                    <chr> <dbl> <chr>     <dbl> <int>
+#>  1        81 stunting Child feeding and nutri… Chil…    NA total      51.8 26892
+#>  2        81 stunting Child feeding and nutri… Chil…    NA rural      54.0 19079
+#>  3        81 stunting Child feeding and nutri… Chil…    NA urban      44.5  7813
+#>  4        81 stunting Child feeding and nutri… Chil…     3 total      52.0  1272
+#>  5        81 stunting Child feeding and nutri… Chil…     5 total      32.0   960
+#>  6        81 stunting Child feeding and nutri… Chil…    10 total      47.2  1677
+#>  7        81 stunting Child feeding and nutri… Chil…    18 total      48.0  1490
+#>  8        81 stunting Child feeding and nutri… Chil…     6 total      48.0  1420
+#>  9        81 stunting Child feeding and nutri… Chil…    15 total      50.8   354
+#> 10        81 stunting Child feeding and nutri… Chil…    34 total      53.6   330
+#> # ℹ 131 more rows
+nfhs1_fertility(con)
+#> # A tibble: 8 × 2
+#>   age_group   rate
+#>   <chr>      <dbl>
+#> 1 15-19     116.  
+#> 2 20-24     231.  
+#> 3 25-29     170.  
+#> 4 30-34      96.6 
+#> 5 35-39      43.6 
+#> 6 40-44      15.1 
+#> 7 45-49       5.40
+#> 8 TFR         3.39
+nfhs1_child_mortality(con)
+#> # A tibble: 5 × 2
+#>   measure  rate
+#>   <chr>   <dbl>
+#> 1 NNMR     48.6
+#> 2 PNNMR    29.9
+#> 3 IMR      78.5
+#> 4 CMR      33.5
+#> 5 U5MR    109.
+
+nfhs1_disconnect(con)
+```
